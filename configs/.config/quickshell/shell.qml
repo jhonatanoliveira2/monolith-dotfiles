@@ -121,6 +121,26 @@ ShellRoot {
         }
     }
 
+    // Microphone noise suppression:  qs ipc call micnoise toggle   |   qs ipc call micnoise engine deepfilter   |
+    // qs ipc call micnoise status (engine, on, running, chain active, the installed engines)
+    IpcHandler {
+        target: "micnoise"
+        function toggle(): void { Settings.micNoise = !Settings.micNoise; MicFx.schedule() }
+        function set(on: bool): void { if (Settings.micNoise !== on) { Settings.micNoise = on; MicFx.schedule() } }
+        function engine(id: string): string { MicFx.setEngine(id); return MicFx.engine + (MicFx.installed(id) ? "" : " (" + id + " is not installed)") }
+        // qs ipc call micnoise param rnnoise vad 60   (keys: MicFx.engines[].params)
+        function param(id: string, key: string, value: string): string {
+            const e = MicFx.engineInfo(id), p = e ? e.params.find(q => q.key === key) : null
+            if (!p) return "unknown: " + id + "." + key
+            MicFx.setParam(id, key, p.type === "choice" ? value : Number(value))
+            return id + "." + key + " = " + MicFx.param(id, key)
+        }
+        function status(): string {
+            return [MicFx.engine, Settings.micNoise ? "on" : "off", MicFx.noise ? "running" : "idle", MicFx.active ? "active" : "inactive",
+                    MicFx.engines.filter(e => MicFx.installed(e.id)).map(e => e.id).join(",")].join("\t")
+        }
+    }
+
     IpcHandler {
         target: "media"
         function toggle(): void { Media.toggle() }

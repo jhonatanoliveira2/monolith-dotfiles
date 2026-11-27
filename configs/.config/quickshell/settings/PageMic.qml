@@ -6,12 +6,12 @@ import "../core"
 import "../services"
 import "../components"
 
-// Microphone: input device, volume, mute, a live level meter (only while this page is open), noise suppression and
-// equalizer (services/MicFx.qml) and the apps recording.
+// Microphone: input device, volume, mute, a live level meter (only while this page is open), noise suppression
+// (NoiseCard: the engines of services/MicFx.qml) and equalizer, and the apps recording.
 Column {
     id: root
     spacing: 8
-    Component.onCompleted: MicFx.check()   // picks up a plugin installed from this page
+    Component.onCompleted: MicFx.check()   // picks up a plugin installed or removed since
 
     PwNodePeakMonitor { id: peak; node: Audio.source; enabled: Audio.source !== null && !Audio.micMuted }
     Item {
@@ -28,7 +28,16 @@ Column {
         }
     }
     Txt { visible: Audio.source === null; x: 10; text: Labels.t("noMic"); color: Theme.grayMid }
-    EntryList { page: "mic"; width: parent.width }
+    EntryList { page: "mic"; width: parent.width; except: ["micEq"] }
+    NoiseCard {
+        width: parent.width
+        visible: opacity > 0
+        opacity: Settings.micNoise ? 1 : 0
+        scale: Settings.micNoise ? 1 : 0.97
+        Behavior on opacity { NumberAnimation { duration: Theme.dur(200) } }
+        Behavior on scale { NumberAnimation { duration: Theme.dur(200); easing.type: Easing.OutCubic } }
+    }
+    EntryList { page: "mic"; width: parent.width; only: ["micEq"]; first: false }
     EqCard {
         fx: MicFx
         width: parent.width

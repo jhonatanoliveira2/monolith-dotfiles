@@ -206,12 +206,10 @@ Singleton {
             () => Settings.audioSpinSpeed, v => { Settings.audioSpinSpeed = v; AudioFx.schedule() }, { when: () => Settings.audioFx && Settings.audioSpin > 0 }),
         sld("mic", "input", "micVolume", ["Volume do microfone", "Microphone volume"], "mic entrada input ganho gain", 0, 100, 1, "%", () => Math.round(Audio.micVolume * 100), v => Audio.setMic(v / 100), { when: () => Audio.source !== null }),
         tog("mic", "input", "micMute", ["Silenciar microfone", "Mute microphone"], "mic mudo", () => Audio.micMuted, v => Audio.toggleMic(), { when: () => Audio.source !== null }),
-        tog("mic", "micNoise", "micNoise", ["Supressão de ruído (RNNoise)", "Noise suppression (RNNoise)"], "mic ruído noise rnnoise supressão suppression filtro filter",
-            () => Settings.micNoise, v => { Settings.micNoise = v; MicFx.schedule() }, { when: () => MicFx.hasRnnoise }),
-        sld("mic", "micNoise", "micNoiseLevel", ["Intensidade da supressão", "Suppression strength"], "mic ruído noise vad limiar threshold", 0, 95, 5, "%",
-            () => Settings.micNoiseLevel, v => { Settings.micNoiseLevel = v; MicFx.schedule() }, { when: () => MicFx.hasRnnoise && Settings.micNoise }),
-        btn("mic", "micNoise", "micNoiseInstall", ["Instalar supressão de ruído (noise-suppression-for-voice)", "Install noise suppression (noise-suppression-for-voice)"], "mic ruído noise rnnoise instalar install",
-            () => root.run([Config.terminal, "-e", "sh", "-c", "sudo pacman -S --needed noise-suppression-for-voice; echo; read -p 'Enter...' x"]), { when: () => !MicFx.hasRnnoise && Distro.archBased }),
+        // the engines, their settings and install / remove: settings/NoiseCard.qml, under this switch
+        tog("mic", "micNoise", "micNoise", ["Supressão de ruído", "Noise suppression"],
+            "mic ruído noise supressão suppression filtro filter denoiser rnnoise deepfilternet dpdfnet hushmic alt-denoiser webrtc speex noise repellent ia ai",
+            () => Settings.micNoise, v => { Settings.micNoise = v; MicFx.schedule() }),
         tog("mic", "micEq", "micEq", ["Equalizador do microfone", "Microphone equalizer"], "mic eq equalizador equalizer graves agudos bass treble preset voz voice",
             () => Settings.micEq, v => { Settings.micEq = v; MicFx.schedule() }),
 

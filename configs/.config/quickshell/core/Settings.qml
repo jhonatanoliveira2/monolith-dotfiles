@@ -113,6 +113,8 @@ Singleton {
     property alias themeVscode: adapter.themeVscode
     property alias micNoise: adapter.micNoise
     property alias micNoiseLevel: adapter.micNoiseLevel
+    property alias micNoiseEngine: adapter.micNoiseEngine
+    property alias micNoiseParams: adapter.micNoiseParams
     property alias micEq: adapter.micEq
     property alias micEqGains: adapter.micEqGains
     property alias micFxSource: adapter.micFxSource
@@ -332,8 +334,10 @@ Singleton {
             property bool nothingLookDone: false   // the theme's bar look (left, frame) was applied once (core/Nothing.qml)
             property bool themeFollow: true        // dynamic theme regenerates on every wallpaper change (off: only on request)
             // microphone effects (Settings > Microphone, services/MicFx.qml)
-            property bool micNoise: false          // RNNoise noise suppression
-            property int micNoiseLevel: 50         // VAD threshold %: higher cuts more (and more of quiet speech)
+            property bool micNoise: false          // noise suppression on (the engine below, when it is installed)
+            property int micNoiseLevel: 50         // RNNoise VAD threshold %: higher cuts more (and more of quiet speech)
+            property string micNoiseEngine: "rnnoise"   // MicFx.engines id: one noise suppressor at a time
+            property var micNoiseParams: ({})      // { engine: { param: value } } over MicFx.engines[].params defaults
             property bool micEq: false
             property var micEqGains: [0, 0, 0, 0, 0]   // dB at 100 / 300 / 1k / 3k / 8k Hz
             property string micFxSource: ""        // physical mic node captured by the chain

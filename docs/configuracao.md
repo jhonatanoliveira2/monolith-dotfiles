@@ -82,7 +82,9 @@ Menu `Super` → **Configurações** (ou `qs ipc call shell settings <página>`)
   `~/.config/hypr/generated/monitors.lua` e `~/.config/hypr/generated/settings.lua`. O `hyprland.lua` carrega
   esses dois arquivos por último. Apague um arquivo para voltar aos seus `modules/*.lua`. Uma mudança de
   monitor é revertida após 15 segundos se você não clicar em **Manter**.
-- **Microfone** tem supressão de ruído RNNoise (pacote `noise-suppression-for-voice`, intensidade ajustável) e
+- **Microfone** tem supressão de ruído com um motor por vez: RNNoise, DeepFilterNet 3 / Plus, DPDFNet
+  (HushMic), Alt-Denoiser, WebRTC, SpeexDSP ou Noise Repellent, cada um com seus ajustes, CPU e latência
+  medidas e botões de instalar / remover (ver [Supressão de ruído do microfone](noise-suppression.pt-br.md)), e
   um equalizador de 5 faixas (100 Hz – 8 kHz, ±12 dB, com corte abaixo de 80 Hz) com predefinições, incluindo
   *Voz grave*. Arraste uma faixa, role sobre ela (±1 dB) ou dê clique duplo (0 dB); **Desfazer alterações**
   volta aos valores de quando a página foi aberta; **Zerar** volta ao plano. Os efeitos criam a entrada

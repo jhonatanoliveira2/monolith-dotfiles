@@ -9,6 +9,7 @@ Item {
     property int to: 10
     property int value: 0
     property string suffix: ""
+    property int valueWidth: 34
     signal commit(int value)
     property int shown: value
     onValueChanged: shown = value
@@ -21,5 +22,5 @@ Item {
         onMoved: x => root.shown = Math.round(root.from + x * (root.to - root.from))
         onReleased: x => root.commit(root.shown)
     }
-    Txt { id: v; anchors { right: parent.right; rightMargin: 10; verticalCenter: parent.verticalCenter } width: 34; horizontalAlignment: Text.AlignRight; text: root.shown + root.suffix; color: Theme.grayMid }
+    Txt { id: v; anchors { right: parent.right; rightMargin: 10; verticalCenter: parent.verticalCenter } width: root.valueWidth; horizontalAlignment: Text.AlignRight; text: root.shown + root.suffix; color: Theme.grayMid }
 }

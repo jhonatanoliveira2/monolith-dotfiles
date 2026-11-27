@@ -103,6 +103,19 @@ in
       default = true;
       description = "Install the optional programs of nix/packages.nix (RNNoise, cava, pavucontrol, btop, neovim...).";
     };
+    # Settings > Microphone > Noise suppression: engines besides RNNoise (optionalPackages) and WebRTC (PipeWire)
+    micNoise = {
+      deepfilternet = mkOption {
+        type = types.bool;
+        default = false;
+        description = "DeepFilterNet 3 noise suppression (nixpkgs deepfilternet, the LADSPA plugin; about 40 MB).";
+      };
+      speex = mkOption {
+        type = types.bool;
+        default = false;
+        description = "SpeexDSP noise suppression, built from scripts/micnoise/speex_ladspa.c (a few KB).";
+      };
+    };
     defaultApps = mkOption {
       type = types.bool;
       default = cfg.optionalPackages;
@@ -218,6 +231,8 @@ in
         mpkgs.scripts
         mpkgs.nothp
       ]
+      ++ lib.optional cfg.micNoise.deepfilternet pkgs.deepfilternet
+      ++ lib.optional cfg.micNoise.speex mpkgs.speex-ladspa
       ++ lib.optional cfg.gtk mpkgs.monolith-icons
       ++ lib.optional cfg.fetch.enable pkgs.fetch
       ++ lib.optional (cfg.browserPackage != null) cfg.browserPackage

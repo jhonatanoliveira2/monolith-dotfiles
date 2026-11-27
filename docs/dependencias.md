@@ -45,7 +45,8 @@ O instalador não executa `pacman -Sy`. Se um pacote não for encontrado, atuali
 | `cava` | Para ver o espectro real do áudio quando a música não tem letra (sem ele, as barras seguem o pico de volume) |
 | `loupe`, `mpv`, `papers`, `libreoffice-fresh`, `ffmpegthumbnailer` | Para abrir arquivos pelo Nautilus: imagens, vídeos, PDFs e documentos de escritório, com miniaturas de vídeo (no NixOS: `libreoffice`) |
 | `python-numpy`, `python-pillow` | Para ligar o [tema Nothing](nothing-theme.pt-br.md) (`scripts/nothing-theme.sh`): wallpapers em matriz de pontos e o cursor de LEDs |
-| `noise-suppression-for-voice` | Para ativar a supressão de ruído do microfone em Configurações > Microfone |
+| `noise-suppression-for-voice` | Para ativar a supressão de ruído do microfone em Configurações > Microfone (RNNoise, o motor padrão) |
+| `deepfilternet-ladspa`, `noise-repellent`, `speexdsp` | Outros motores de supressão de ruído, instalados pelas Configurações > Microfone quando você pede ([detalhes](noise-suppression.pt-br.md); AUR: `deepfilternet-plus-bin`, `hushmic-bin`) |
 | `power-profiles-daemon` | Para controles de perfil de energia em equipamentos compatíveis |
 | `xorg-xwayland` | Para executar aplicativos X11 |
 

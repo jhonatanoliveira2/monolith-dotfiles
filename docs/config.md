@@ -82,8 +82,10 @@ Microphone, Widgets, Notifications, Network, Bluetooth, Power (laptops only), St
   `~/.config/hypr/generated/monitors.lua` and `~/.config/hypr/generated/settings.lua`. `hyprland.lua` loads both
   files last. Delete a file to go back to your own `modules/*.lua`. A monitor change reverts after 15 seconds
   unless you click **Keep**.
-- **Microphone** has RNNoise noise suppression (package `noise-suppression-for-voice`, adjustable strength)
-  and a 5-band equalizer (100 Hz – 8 kHz, ±12 dB, with an 80 Hz high-pass) with presets, including *Deep voice*.
+- **Microphone** has noise suppression with one engine at a time: RNNoise, DeepFilterNet 3 / Plus, DPDFNet
+  (HushMic), Alt-Denoiser, WebRTC, SpeexDSP or Noise Repellent, each with its own settings, measured CPU and
+  latency, and install / remove buttons (see [Microphone noise suppression](noise-suppression.md)), and a 5-band
+  equalizer (100 Hz – 8 kHz, ±12 dB, with an 80 Hz high-pass) with presets, including *Deep voice*.
   Drag a band, scroll over it (±1 dB) or double-click it (0 dB); **Undo changes** returns to the values from
   when the page was opened; **Reset** goes back to flat. The effects expose the input **Monolith Mic**, which
   becomes the default while they are on; picking another input then changes the mic being filtered. **Listen to the mic** plays the default input back through

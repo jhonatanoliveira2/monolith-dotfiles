@@ -15,6 +15,8 @@ rec {
   scripts = callPackage ./scripts.nix { inherit dotmatrix; };
   # prctl(PR_SET_THP_DISABLE) launcher used by scripts/start.sh instead of python3
   nothp = callPackage ./nothp.nix { };
+  # SpeexDSP noise suppression as a LADSPA plugin (programs.monolith.micNoise.speex)
+  speex-ladspa = callPackage ./speex-ladspa.nix { };
   # logo, wordmark and animation frames rendered from branding/*.svg (one source for every boot stage)
   branding = callPackage ./branding.nix { };
   plymouth-theme = callPackage ./plymouth-theme.nix { inherit branding; };

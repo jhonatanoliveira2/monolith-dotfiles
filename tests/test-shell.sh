@@ -223,6 +223,37 @@ run_harness services MONOLITH_TEST=audiofx
 check "graph built without QML errors" no_qml_errors
 [[ $(result audiofx) == "ok,ok,ok,ok,ok neutral=true "* ]] && ok "links and live parameters name existing nodes, the pan stays positive, 0 % is neutral" || ko "audio effects graph [$(result audiofx)]"
 
+echo "== microphone noise suppression (every engine, with and without the equalizer)"
+new_home
+run_harness services MONOLITH_TEST=micfx
+check "chains built without QML errors" no_qml_errors
+[[ $(result micfx) == "$(printf 'ok,%.0s' $(seq 15))ok missing=true broken=true params=true" ]] && ok "links, ports, live controls, WebRTC before the filter-chain, unit environment; a missing or broken plugin is left out; settings kept" || ko "noise suppression chains [$(result micfx)]"
+
+echo "== microphone chain unit (FxChain with an engine environment, stub systemctl / pactl / pipewire)"
+new_home
+stubs=$TMP/stubs; mkdir -p "$stubs"
+cat >"$stubs/systemctl" <<'EOF'
+#!/bin/sh
+echo "systemctl $*" >>"$HOME/calls"
+case "$*" in *is-enabled*|*is-active*) exit 1 ;; *Transient*) echo no ;; esac
+exit 0
+EOF
+cat >"$stubs/pactl" <<'EOF'
+#!/bin/sh
+echo "pactl $*" >>"$HOME/calls"
+case "$*" in "get-default-source") echo alsa_input.test ;; "list short sources") printf '1\tmonolith_mic\tPipeWire\n' ;; esac
+exit 0
+EOF
+printf '#!/bin/sh\nexit 0\n' >"$stubs/pipewire"; cp "$stubs/pipewire" "$stubs/journalctl"
+chmod +x "$stubs"/*
+run_harness services MONOLITH_TEST=micfxunit PATH="$stubs:$PATH"
+unit=$HOME_DIR/.config/systemd/user/monolith-micfx.service
+check "DPDFNet chain applied without QML errors" no_qml_errors
+check "the unit carries the model chosen among the installed ones" grep -qx 'Environment="HUSHMIC_MODEL_PATH=/p/share/hushmic/models/dpdfnet2_48khz_hr.onnx"' "$unit"
+check "... and ONNX Runtime, before Restart=" grep -qzE 'Environment="ORT_DYLIB_PATH=/p/lib/hushmic/libonnxruntime.so"[[:space:]]+Restart=on-failure' "$unit"
+check "the chain is started and becomes the default input" grep -q 'pactl set-default-source monolith_mic' "$HOME_DIR/calls"
+check "the config runs the DPDFNet plugin" grep -q 'label = dpdfnet_mono' "$STATE/micfx.conf"
+
 echo
 printf 'passed: %s   failed: %s\n' "$PASS" "$FAIL"
 (( FAIL == 0 ))

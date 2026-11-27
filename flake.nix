@@ -48,6 +48,7 @@
             shell
             scripts
             nothp
+            speex-ladspa
             branding
             plymouth-theme
             grub-theme

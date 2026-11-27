@@ -13,6 +13,11 @@ import "services"
 //   nothingfile  writes nothing.json while the shell runs (nothing-theme.sh on) and reports whether the
 //                current wallpaper is shown again (Nothing.wallpaperChanged), which the startup read must not do
 //   nothingoff   the same when nothing.json is removed (nothing-theme.sh off)
+//   micfx   the microphone chain of every noise engine, with and without the equalizer (fake plugin paths): links,
+//           inputs / outputs and live controls name existing nodes, WebRTC runs before the filter-chain, a missing
+//           plugin is left out, and the unit environment carries the DPDFNet model and LV2_PATH
+//   micfxunit  applies a DPDFNet chain through FxChain (stub systemctl / pactl / pipewire): the unit and its environment
+//   micfxconf  the pipewire -c file of every installed engine (MicFx.check), base64, for tests/bench-micnoise.sh
 ShellRoot {
     id: root
     readonly property string action: Quickshell.env("MONOLITH_TEST") || ""
@@ -69,6 +74,67 @@ ShellRoot {
                     got.push((r ? r.kind + ":" + r.code : "-") === (st[1] === null ? "-" : st[1]) ? "ok" : "BAD(" + (r ? r.kind + ":" + r.code : "-") + ")")
                 }
                 console.log("RESULT bt=" + got.join(","))
+            } else if (root.action === "micfx") {
+                const fake = { rnnoise: "/x/librnnoise_ladspa.so", deepfilter: "/x/libdeep_filter_ladspa.so", deepfilterplus: "/x/libdeep_filter_ladspa.so",
+                    dpdfnet: "/p/lib/ladspa/libdpdfnet_ladspa.so", altdenoiser: "/home/u/.lv2", webrtc: "/x/libspa-aec-webrtc.so",
+                    speex: "/x/libmonolith_speex_ladspa.so", noiserepellent: "/usr/lib/lv2" }
+                const f = {}
+                for (const id in fake) f[id] = { path: fake[id], extra: id === "dpdfnet" ? "/p/share/hushmic/models;/p/lib/hushmic/libonnxruntime.so;dpdfnet8,dpdfnet2" : "" }
+                MicFx.found = f
+                Settings.micNoise = true
+                const out = []
+                const braces = t => t.split("{").length === t.split("}").length && t.split("[").length === t.split("]").length
+                for (const e of MicFx.engines) for (const eq of [false, true]) {
+                    Settings.micNoiseEngine = e.id; Settings.micEq = eq
+                    const conf = MicFx.config("alsa_input.test"), bad = []
+                    if (!braces(conf)) bad.push("braces")
+                    if (e.type === "webrtc") {
+                        if (conf.indexOf("libpipewire-module-echo-cancel") < 0) bad.push("no-aec")
+                        if (conf.indexOf('target.object = "alsa_input.test"') < 0) bad.push("aec-target")
+                        if (eq !== (conf.indexOf("libpipewire-module-filter-chain") >= 0)) bad.push("fc")
+                        if (eq && conf.indexOf('target.object = "monolith_mic_ns"') < 0) bad.push("stage")
+                        if (!eq && conf.indexOf('node.name = "monolith_mic" node.description') < 0) bad.push("source")
+                    } else if (conf.indexOf("name = ns ") < 0) bad.push("no-ns")
+                    if (e.type !== "webrtc" || eq) {
+                        const gr = MicFx.graph(), names = {}
+                        for (const m of gr.match(/name = [A-Za-z0-9_]+ /g)) names[m.split(" ")[2]] = true
+                        const ends = (gr.match(/"[A-Za-z0-9_]+:[A-Za-z0-9_ ()%]+"/g) || []).map(m => m.slice(1, -1))
+                        const ports = { ns: [e.inp, e.out], hp: ["In", "Out"], pass: ["In", "Out"] }
+                        for (const x of ends) {
+                            const [n, port] = [x.split(":")[0], x.slice(x.indexOf(":") + 1)]
+                            if (!names[n]) bad.push("node:" + n)
+                            else if ((ports[n] || ["In", "Out"]).indexOf(port) < 0) bad.push("port:" + x)
+                        }
+                        for (const pp of MicFx.liveParams()) if (!names[pp[0].split(":")[0]]) bad.push("param:" + pp[0])
+                        if (e.type !== "webrtc" && Object.keys(MicFx.controls(e.id)).length !== e.params.filter(q => q.ctl).length) bad.push("controls")
+                    }
+                    const env = MicFx.env().join(" ")
+                    if (e.id === "dpdfnet" && env.indexOf("HUSHMIC_MODEL_PATH=/p/share/hushmic/models/dpdfnet8_48khz_hr.onnx") < 0) bad.push("env")
+                    if (e.type === "lv2" && env.indexOf("LV2_PATH=" + fake[e.id] + ":") < 0) bad.push("lv2path")
+                    out.push(bad.length ? e.id + (eq ? "+eq" : "") + ":BAD(" + bad.join(" ") + ")" : "ok")
+                }
+                // a plugin that is gone is left out: the equalizer keeps running, the noise node is not there
+                Settings.micNoiseEngine = "deepfilter"; Settings.micEq = true
+                const gone = Object.assign({}, f); delete gone.deepfilter; MicFx.found = gone
+                const missing = !MicFx.noise && MicFx.wanted && MicFx.config("x").indexOf("name = ns ") < 0
+                // a plugin that is there but does not load (micnoise.sh: ldd -r) is left out the same way
+                Settings.micNoiseEngine = "speex"
+                MicFx.found = Object.assign({}, f, { speex: { path: fake.speex, extra: "", broken: "undefined symbol: x" } })
+                const broken = MicFx.present("speex") && !MicFx.noise && MicFx.config("x").indexOf("name = ns ") < 0
+                MicFx.found = f
+                MicFx.setParam("speex", "suppress", 42)
+                const kept = MicFx.param("speex", "suppress") === 42 && MicFx.controls("speex")["Noise suppression (dB)"] === -42
+                console.log("RESULT micfx=" + out.join(",") + " missing=" + missing + " broken=" + broken + " params=" + kept)
+            } else if (root.action === "micfxunit") {
+                // the real apply path with DPDFNet: tests/test-shell.sh puts stub systemctl / pactl / pipewire on PATH
+                MicFx.found = { dpdfnet: { path: "/p/lib/ladspa/libdpdfnet_ladspa.so", extra: "/p/share/hushmic/models;/p/lib/hushmic/libonnxruntime.so;dpdfnet2", broken: "" } }
+                Settings.micFxSource = "alsa_input.test"
+                Settings.micNoiseEngine = "dpdfnet"
+                Settings.micNoise = true
+                MicFx.schedule()
+            } else if (root.action === "micfxconf") {
+                MicFx.check()
+                micfxconf.start()
             } else if (root.action === "audiofx") {
                 // the generated filter graph: every link and live parameter names a node of the graph, the pan
                 // never takes the square root of a negative number, and 0 % leaves the sound untouched
@@ -94,8 +160,25 @@ ShellRoot {
             done.start()
         }
     }
+    // micfxconf: one line per installed engine, the chain of the test source $MONOLITH_TEST_SOURCE
     Timer {
-        id: done; interval: root.action === "notifs" ? 4000 : root.action.indexOf("nothing") === 0 ? 6000 : 1800
+        id: micfxconf; interval: 1500
+        onTriggered: {
+            Settings.micNoise = false; Settings.micEq = false
+            const src = Quickshell.env("MONOLITH_TEST_SOURCE") || "monolith_test_in"
+            console.log("RESULT conf_baseline=" + Qt.btoa(MicFx.config(src)) + " ")   // a plain copy: the reference latency
+            Settings.micNoise = true
+            for (const e of MicFx.engines) {
+                if (!MicFx.installed(e.id)) { console.log("RESULT conf_" + e.id + "=" + (MicFx.present(e.id) ? "broken" : "missing")); continue }
+                Settings.micNoiseEngine = e.id
+                console.log("RESULT conf_" + e.id + "=" + Qt.btoa(MicFx.config(src))
+                    + " " + Qt.btoa(MicFx.env().join("\n")))
+            }
+            Qt.quit()
+        }
+    }
+    Timer {
+        id: done; running: false; interval: root.action === "micfxconf" ? 15000 : root.action === "micfxunit" ? 4000 : root.action === "notifs" ? 4000 : root.action.indexOf("nothing") === 0 ? 6000 : 1800
         onTriggered: {
             if (root.action.indexOf("nothing") === 0)
                 console.log("RESULT nothingfile=" + Nothing.available + "/" + root.wallpaperChanges)
