@@ -108,7 +108,7 @@ Microphone, Widgets, Notifications, Network, Bluetooth, Power (laptops only), St
   from black (0 %) to the theme colour (100 %), and the modules switch to light or dark shades of the theme's
   own colours to stay legible on it.
 - **Center menu** (Settings → Bar → *Center menu*): resting the pointer on the middle of the bar opens a panel
-  with the clock and date, weather (wttr.in; set a city or leave it empty for automatic), CPU / RAM / GPU gauges
+  with the clock and date, weather (Open-Meteo; set a city or leave it empty for automatic), CPU / RAM / GPU gauges
   and history, the player and the uptime. It closes when the pointer leaves it. It is created only while open,
   so it costs nothing when closed. `qs ipc call shell toggle center` opens it pinned.
 - **Session menu** (Settings → Bar → *Session menu*): resting the pointer on the middle of the screen's right

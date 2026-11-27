@@ -109,7 +109,7 @@ Menu `Super` → **Configurações** (ou `qs ipc call shell settings <página>`)
   opaca; o *Tom da moldura* vai do preto (0%) à cor do tema (100%), e os módulos passam a usar tons claros ou
   escuros das próprias cores do tema para continuarem legíveis.
 - **Menu central** (Configurações → Barra → *Menu central*): parar o mouse no meio da barra abre um painel com
-  relógio e data, clima (wttr.in; defina uma cidade ou deixe vazio para automático), medidores e histórico de
+  relógio e data, clima (Open-Meteo; defina uma cidade ou deixe vazio para automático), medidores e histórico de
   CPU / RAM / GPU, o player e o tempo ligado. Fecha quando o mouse sai. Só existe enquanto está aberto, então
   não pesa quando fechado. `qs ipc call shell toggle center` abre fixo.
 - **Menu de energia** (Configurações → Barra → *Menu de energia*): parar o mouse no meio da borda direita da
