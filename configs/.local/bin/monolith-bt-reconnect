@@ -1,0 +1,592 @@
+#!/usr/bin/env python3
+"""monolith-bt-reconnect - bring back the Bluetooth devices that were connected, without the user.
+
+BlueZ keeps the pairing (the keys in /var/lib/bluetooth) across reboots, but it does not ask for a connection
+after a boot: its policy plugin only reconnects after a link loss and after a resume. Headphones that were
+already on when the computer started, or a speaker turned on later, stay disconnected until someone clicks
+"connect". This daemon does that click, through BlueZ's own D-Bus API (org.bluez.Device1.Connect):
+
+  * which devices: the ones that were connected when the session last saw them (kept in
+    $XDG_STATE_HOME/monolith/bt-reconnect.json) and are still Paired and Trusted (authorised), not Blocked;
+  * when: at start (boot / login), when an adapter appears or powers on, when bluetoothd restarts, after a
+    resume (logind PrepareForSleep), when the audio stack registers its endpoints (the adapter's UUIDs gain
+    Audio Source / Handsfree AG: a headset needs PipeWire up), when discovery sees the device (RSSI), and after
+    a link loss (out of range), with progressive intervals that never stop while the device is wanted;
+  * one Connect() at a time (one radio), and one instance per machine (an abstract socket lock).
+
+What the user did is respected:
+  * a disconnection asked on this computer (Device1.Disconnected reason org.bluez.Reason.Local, adapter still
+    on) forgets the wish: the device is not brought back until it is connected again;
+  * the device hanging up by itself (Reason.Remote: turned off, or switched to a phone) keeps the wish for the
+    next boot / resume / power-on, but is not polled meanwhile (it would take the device back from the phone;
+    headsets and keyboards page the last host themselves when they are turned on);
+  * removing ("forgetting") or unpairing a device drops it; untrusting it stops the attempts; nothing of the
+    BlueZ configuration (Trusted, main.conf) is ever changed.
+
+Device kinds: audio (A2DP / HFP / LE Audio) waits for the audio stack; input (HID / HOGP: keyboards, mice,
+gamepads) is paged less often, since those devices reconnect to the host themselves; LE input is also
+reconnected by BlueZ's own auto-connect list.
+
+Usage: monolith-bt-reconnect [--status] [--bus system|session] [--state FILE] [--lock NAME]
+"""
+
+import argparse
+import json
+import os
+import signal
+import socket
+import sys
+import time
+
+import gi
+
+gi.require_version("GLib", "2.0")
+gi.require_version("Gio", "2.0")
+from gi.repository import Gio, GLib  # noqa: E402
+
+BLUEZ = "org.bluez"
+DEVICE = "org.bluez.Device1"
+ADAPTER = "org.bluez.Adapter1"
+PROPS = "org.freedesktop.DBus.Properties"
+OBJMGR = "org.freedesktop.DBus.ObjectManager"
+LOGIND = "org.freedesktop.login1"
+LOCAL = "org.bluez.Reason.Local"
+REMOTE = "org.bluez.Reason.Remote"
+
+# 16-bit service UUIDs (0000xxxx-0000-1000-8000-00805f9b34fb)
+AUDIO_REMOTE = {"110b", "110a", "1108", "111e", "1131", "184e", "1850", "1853"}  # A2DP, HSP, HFP, LE Audio
+AUDIO_LOCAL = {"110a", "110b", "111f", "1112"}  # what PipeWire / PulseAudio register on the adapter
+INPUT = {"1124", "1812"}  # HID, HID over GATT
+
+# seconds between attempts, by kind (the last value repeats); after SLOW_AFTER of failures, at least SLOW
+STEPS = {"audio": [2, 5, 10, 20, 40, 60, 120], "other": [2, 5, 10, 20, 40, 60, 120],
+         "input": [2, 10, 30, 60, 180, 300]}
+SLOW = {"audio": 300, "other": 300, "input": 600}
+SLOW_AFTER = 1800
+DECIDE_DELAY = 2.5  # after a disconnection: wait for its reason and for the adapter's power state
+AUDIO_WAIT = 90  # a headset waits this long for the audio stack before being tried anyway
+CONNECT_TIMEOUT = 45
+
+
+def log(*a):
+    print(*a, file=sys.stderr, flush=True)
+
+
+def short_uuid(u):
+    u = str(u).lower()
+    return u[4:8] if u.endswith("-0000-1000-8000-00805f9b34fb") else u
+
+
+def bonded(d):
+    return bool(d.get("Paired") or d.get("Bonded"))
+
+
+class Reconnector:
+    def __init__(self, bus, state_path, scale):
+        self.bus = bus
+        self.state_path = state_path
+        self.scale = scale  # tests shorten every wait
+        self.first_run = not os.path.exists(state_path)
+        self.wanted = self.load()  # "adapter-address/device-address" -> {"name", "since"}
+        self.objects = {}  # path -> {iface: {prop: value}}
+        self.rt = {}  # device path -> runtime state (attempts, timers, last disconnection reason...)
+        self.queue = []  # device paths due for an attempt, in order
+        self.busy = None  # device path whose Connect() is in flight
+        self.sleeping = False
+        self.online = False
+        self.started = time.monotonic()
+
+    # ── persistence ──
+    def load(self):
+        try:
+            with open(self.state_path, encoding="utf-8") as f:
+                data = json.load(f)
+            return {k: v for k, v in data.get("devices", {}).items() if isinstance(v, dict)}
+        except FileNotFoundError:
+            return {}
+        except (OSError, ValueError, AttributeError) as e:
+            log(f"state file {self.state_path} unreadable ({e}): starting empty")
+            return {}
+
+    def save(self):
+        try:
+            os.makedirs(os.path.dirname(self.state_path), exist_ok=True)
+            tmp = f"{self.state_path}.tmp.{os.getpid()}"
+            with open(tmp, "w", encoding="utf-8") as f:
+                json.dump({"version": 1, "devices": self.wanted}, f, indent=2, sort_keys=True)
+                f.write("\n")
+            os.replace(tmp, self.state_path)
+        except OSError as e:
+            log(f"could not write {self.state_path}: {e}")
+
+    def want(self, k, value):
+        if value is None:
+            if k in self.wanted:
+                del self.wanted[k]
+                self.save()
+        elif self.wanted.get(k, {}).get("name") != value["name"]:
+            self.wanted[k] = value
+            self.save()
+
+    # ── object model ──
+    def dev(self, path):
+        return self.objects.get(path, {}).get(DEVICE)
+
+    def adapter_of(self, path):
+        d = self.dev(path)
+        ap = str(d.get("Adapter", "")) if d else ""
+        return ap, self.objects.get(ap, {}).get(ADAPTER)
+
+    def adapter_on(self, path):
+        _, a = self.adapter_of(path)
+        return bool(a and a.get("Powered") and a.get("PowerState", "on") == "on")
+
+    def key(self, path):
+        d = self.dev(path)
+        _, a = self.adapter_of(path)
+        if not d or not a:
+            return self.rt.get(path, {}).get("key")
+        return f"{a.get('Address', '?')}/{d.get('Address', '?')}"
+
+    def name(self, path):
+        d = self.dev(path) or {}
+        return f"{d.get('Alias') or d.get('Name') or '?'} ({d.get('Address', path)})"
+
+    def kind(self, path):
+        d = self.dev(path) or {}
+        uuids = {short_uuid(u) for u in d.get("UUIDs", [])}
+        icon = str(d.get("Icon", ""))
+        major = (int(d.get("Class", 0)) >> 8) & 0x1F
+        if uuids & AUDIO_REMOTE or icon.startswith("audio-") or major == 0x04:
+            return "audio"
+        if uuids & INPUT or icon.startswith("input-") or major == 0x05:
+            return "input"
+        return "other"
+
+    def runtime(self, path):
+        return self.rt.setdefault(path, {"attempts": 0, "since": None, "timer": 0, "decide": 0,
+                                         "reason": None, "hold": False, "key": None})
+
+    # ── timers ──
+    def later(self, seconds, fn, *args):
+        def run():
+            fn(*args)
+            return False
+        return GLib.timeout_add(max(1, int(seconds * self.scale * 1000)), run)
+
+    def cancel(self, path, which="timer"):
+        r = self.rt.get(path)
+        if r and r[which]:
+            GLib.source_remove(r[which])
+            r[which] = 0
+
+    def cancel_all(self):
+        for p in list(self.rt):
+            self.cancel(p)
+            self.cancel(p, "decide")
+        self.queue.clear()
+
+    # ── policy ──
+    def eligible(self, path):
+        """(ok, why): when not ok, an event (not a timer) brings the device back."""
+        d = self.dev(path)
+        if d is None:
+            return False, "absent"
+        if self.key(path) not in self.wanted:
+            return False, "not wanted"
+        if d.get("Connected"):
+            return False, "connected"
+        if not bonded(d):
+            return False, "not paired"
+        if not d.get("Trusted"):
+            return False, "not trusted"
+        if d.get("Blocked"):
+            return False, "blocked"
+        if self.sleeping:
+            return False, "sleeping"
+        if not self.adapter_on(path):
+            return False, "adapter off"
+        _, a = self.adapter_of(path)
+        if self.kind(path) == "audio" and not ({short_uuid(u) for u in a.get("UUIDs", [])} & AUDIO_LOCAL):
+            if time.monotonic() - self.started < AUDIO_WAIT * self.scale:
+                return False, "audio stack not ready"
+        return True, ""
+
+    def delay(self, path):
+        r = self.runtime(path)
+        kind = self.kind(path)
+        d = STEPS[kind][min(max(r["attempts"] - 1, 0), len(STEPS[kind]) - 1)]
+        if r["since"] is not None and time.monotonic() - r["since"] > SLOW_AFTER * self.scale:
+            d = max(d, SLOW[kind])
+        return d
+
+    def schedule(self, path, seconds=None, reset=False):
+        """Try a wanted device after `seconds` (default: its next backoff step)."""
+        if self.key(path) not in self.wanted:
+            return
+        r = self.runtime(path)
+        if reset:
+            r.update(attempts=0, since=None, hold=False)
+        if r["hold"]:
+            return
+        self.cancel(path)
+        r["timer"] = self.later(self.delay(path) if seconds is None else seconds, self.due, path)
+
+    def due(self, path):
+        self.runtime(path)["timer"] = 0
+        if path not in self.queue:
+            self.queue.append(path)
+        self.pump()
+
+    def kick(self, adapter=None, only=None, seconds=1.0, why=""):
+        """Reset the backoff of the wanted devices (of one adapter / one kind) and try them soon, staggered."""
+        n = 0
+        for path, ifs in list(self.objects.items()):
+            d = ifs.get(DEVICE)
+            if not d or d.get("Connected") or self.key(path) not in self.wanted:
+                continue
+            if (adapter and str(d.get("Adapter")) != adapter) or (only and self.kind(path) != only):
+                continue
+            self.schedule(path, seconds + n * 0.5, reset=True)
+            n += 1
+        if n:
+            log(f"{why}: {n} device(s) to reconnect")
+
+    def pump(self):
+        if self.busy or not self.online:
+            return
+        while self.queue:
+            path = self.queue.pop(0)
+            ok, why = self.eligible(path)
+            if ok:
+                self.connect(path)
+                return
+            if why == "audio stack not ready":  # tried anyway once AUDIO_WAIT is over
+                left = AUDIO_WAIT - (time.monotonic() - self.started) / self.scale
+                self.schedule(path, max(1.0, left + 1))
+            if why not in ("connected", "not wanted", "absent"):
+                log(f"waiting: {self.name(path)} - {why}")
+
+    def connect(self, path):
+        r = self.runtime(path)
+        r["attempts"] += 1
+        if r["since"] is None:
+            r["since"] = time.monotonic()
+        self.busy = path
+        log(f"connect {self.name(path)} [{self.kind(path)}], attempt {r['attempts']}")
+        self.bus.call(BLUEZ, path, DEVICE, "Connect", None, None, Gio.DBusCallFlags.NONE,
+                      int(CONNECT_TIMEOUT * 1000), None, self.connect_done, path)
+
+    def connect_done(self, bus, res, path):
+        err = None
+        try:
+            bus.call_finish(res)
+        except GLib.Error as e:
+            err = e
+        if self.busy == path:
+            self.busy = None
+            if path in self.objects:
+                self.result(path, err)
+        self.pump()
+
+    def result(self, path, err):
+        r = self.runtime(path)
+        if err is None:
+            log(f"connected {self.name(path)}")
+            r.update(attempts=0, since=None)
+            return
+        remote = Gio.DBusError.get_remote_error(err) or ""
+        Gio.DBusError.strip_remote_error(err)  # in place: err.message keeps BlueZ's text only
+        msg = str(err.message or "")
+        if "AlreadyConnected" in remote or "already-connected" in msg:
+            r.update(attempts=0, since=None)
+            return
+        if self.sleeping or self.key(path) not in self.wanted:
+            return
+        log(f"failed {self.name(path)}: {remote} {msg}".rstrip())
+        if "InProgress" in remote or "busy" in msg or "concurrent" in msg:
+            r["attempts"] = max(0, r["attempts"] - 1)  # someone else is connecting it (the shell, BlueZ)
+            self.schedule(path, 5)
+        elif "NotReady" in remote or "not-powered" in msg or "DoesNotExist" in remote or "UnknownObject" in remote:
+            pass  # the adapter / device coming back is an event that kicks it
+        elif "key-missing" in msg or "Authentication" in remote:
+            r["hold"] = True  # the device lost its keys: it needs a new pairing, paging it again is pointless
+            log(f"giving up on {self.name(path)}: pair it again (or connect it by hand)")
+        else:
+            self.schedule(path)  # page timeout (off / out of range), profile not ready...
+
+    # ── events ──
+    def on_connected(self, path):
+        d = self.dev(path)
+        k = self.key(path)
+        r = self.runtime(path)
+        self.cancel(path)
+        self.cancel(path, "decide")
+        r.update(attempts=0, since=None, hold=False, reason=None)
+        if path in self.queue:
+            self.queue.remove(path)
+        if not k or not bonded(d):
+            return  # a connection without a bond (a phone browsing): nothing to restore
+        if not d.get("Trusted"):
+            log(f"{self.name(path)} is connected but not trusted: it will not be reconnected "
+                "(connect it from the Bluetooth menu, or `bluetoothctl trust {d.get('Address')}`)")
+        if k not in self.wanted:
+            log(f"remember {self.name(path)}")
+        self.want(k, {"name": str(d.get("Alias") or d.get("Name") or d.get("Address")),
+                      "since": int(self.wanted.get(k, {}).get("since") or time.time())})
+
+    def on_link_down(self, path):
+        """Connected went false, or Disconnected(reason) arrived: decide once both are in (any order)."""
+        self.cancel(path, "decide")
+        self.runtime(path)["decide"] = self.later(DECIDE_DELAY, self.decide, path)
+
+    def decide(self, path):
+        r = self.runtime(path)
+        r["decide"] = 0
+        reason, r["reason"] = r["reason"], None
+        d = self.dev(path)
+        k = self.key(path)
+        if d is None or d.get("Connected") or k not in self.wanted:
+            return
+        if self.sleeping or not self.adapter_on(path):
+            return  # power off / rfkill / suspend: power-on and resume bring it back
+        if reason == LOCAL:
+            self.cancel(path)
+            self.want(k, None)
+            log(f"{self.name(path)} disconnected on this computer: not reconnecting it")
+        elif reason == REMOTE:
+            log(f"{self.name(path)} hung up (turned off or switched host): kept for the next boot / resume")
+        else:
+            log(f"{self.name(path)} lost ({reason or 'no reason given'}): reconnecting")
+            self.schedule(path, reset=True)
+
+    def removed(self, path, adapter_path, k):
+        """A device object went away: forgotten when its adapter is still there (not a dongle unplugged)."""
+        if path in self.objects:
+            return  # it came back meanwhile
+        if ADAPTER in self.objects.get(adapter_path, {}) and k in self.wanted:
+            self.want(k, None)
+            log(f"{k} was removed (forgotten): dropped")
+        self.cancel(path)
+        self.cancel(path, "decide")
+        self.rt.pop(path, None)
+        if path in self.queue:
+            self.queue.remove(path)
+
+    def device_changed(self, path, changed):
+        d = self.dev(path)
+        self.runtime(path)["key"] = self.key(path)
+        if "Connected" in changed:
+            if changed["Connected"]:
+                self.on_connected(path)
+            else:
+                self.on_link_down(path)
+        if changed.get("Paired") is False and not d.get("Bonded"):
+            if self.key(path) in self.wanted:
+                log(f"{self.name(path)} unpaired: dropped")
+            self.want(self.key(path), None)
+            self.cancel(path)
+        if changed.get("Paired") or changed.get("Bonded") or changed.get("Trusted") or changed.get("Blocked") is False:
+            if not d.get("Connected"):
+                self.schedule(path, 1, reset=True)
+        # discovery reports it (BlueZ's DeviceFound): it is on and in range
+        if "RSSI" in changed and not d.get("Connected") and self.key(path) in self.wanted:
+            if self.busy != path and path not in self.queue:
+                log(f"{self.name(path)} seen nearby")
+                self.schedule(path, 0.2, reset=True)
+
+    def adapter_changed(self, path, changed):
+        a = self.objects[path][ADAPTER]
+        if ("Powered" in changed or "PowerState" in changed) and a.get("Powered") and a.get("PowerState", "on") == "on":
+            self.kick(adapter=path, seconds=2, why=f"adapter {a.get('Address')} on")
+        if "UUIDs" in changed and {short_uuid(u) for u in changed["UUIDs"]} & AUDIO_LOCAL:
+            self.kick(adapter=path, only="audio", seconds=1, why="audio stack ready")
+
+    def sleep(self, going):
+        self.sleeping = going
+        if going:
+            log("suspending: attempts paused")
+            self.cancel_all()
+        else:
+            self.kick(seconds=4, why="resumed")  # BlueZ reconnects audio itself after ResumeDelay (2 s) first
+
+    def on_signal(self, bus, sender, path, iface, member, params):
+        args = params.unpack()
+        if member == "InterfacesAdded":
+            p, ifs = args
+            for n, props in ifs.items():
+                self.objects.setdefault(p, {}).setdefault(n, {}).update(props)
+            if DEVICE in ifs:
+                self.runtime(p)["key"] = self.key(p)
+                if ifs[DEVICE].get("Connected"):
+                    self.on_connected(p)
+                else:
+                    self.schedule(p, 1, reset=True)
+            if ADAPTER in ifs:
+                self.kick(adapter=p, seconds=2, why="adapter added")
+        elif member == "InterfacesRemoved":
+            p, names = args
+            ap = str(self.objects.get(p, {}).get(DEVICE, {}).get("Adapter", ""))
+            k = self.key(p)
+            for n in names:
+                self.objects.get(p, {}).pop(n, None)
+            if p in self.objects and not self.objects[p]:
+                del self.objects[p]
+            if DEVICE in names:  # the adapter's own removal (dongle unplugged) may follow: look a bit later
+                self.later(1, self.removed, p, ap, k)
+        elif member == "PropertiesChanged":
+            n, changed, invalidated = args
+            obj = self.objects.get(path, {}).get(n)
+            if obj is None:
+                return
+            obj.update(changed)
+            for p in invalidated:
+                obj.pop(p, None)
+            if n == DEVICE:
+                self.device_changed(path, changed)
+            elif n == ADAPTER:
+                self.adapter_changed(path, changed)
+        elif member == "Disconnected" and iface == DEVICE:
+            self.runtime(path)["reason"] = args[0]
+            self.on_link_down(path)
+        elif member == "PrepareForSleep":
+            self.sleep(bool(args[0]))
+
+    # ── bluetoothd lifecycle ──
+    def appeared(self, bus, name, owner):
+        def got(bus, res):
+            try:
+                (objs,) = bus.call_finish(res).unpack()
+            except GLib.Error as e:
+                log(f"GetManagedObjects failed: {e.message}")
+                return
+            self.objects = {p: {i: dict(v) for i, v in ifs.items()} for p, ifs in objs.items()}
+            self.online = True
+            devs = [p for p, ifs in self.objects.items() if DEVICE in ifs]
+            for p in devs:
+                self.runtime(p)["key"] = self.key(p)
+            if self.first_run:  # nothing recorded yet: what is connected now is what the user wants back
+                self.first_run = False
+                for p in devs:
+                    if self.dev(p).get("Connected"):
+                        self.on_connected(p)
+                self.save()
+            for p in devs:
+                d = self.dev(p)
+                if self.key(p) in self.wanted and bonded(d) and not d.get("Trusted"):
+                    log(f"{self.name(p)} is not trusted: it will not be reconnected")
+            log(f"bluetoothd up: {len(devs)} device(s) known, {len(self.wanted)} to restore")
+            self.kick(seconds=1, why="start")
+        bus.call(BLUEZ, "/", OBJMGR, "GetManagedObjects", None, None, Gio.DBusCallFlags.NONE, 10000, None, got)
+
+    def vanished(self, bus, name):
+        if self.online:
+            log("bluetoothd went away: waiting for it")
+        self.online = False
+        self.busy = None
+        self.cancel_all()
+        self.objects = {}
+
+    def start(self):
+        sub = self.bus.signal_subscribe
+        for iface, member in ((OBJMGR, "InterfacesAdded"), (OBJMGR, "InterfacesRemoved"),
+                              (PROPS, "PropertiesChanged"), (DEVICE, "Disconnected")):
+            sub(BLUEZ, iface, member, None, None, Gio.DBusSignalFlags.NONE, self.on_signal)
+        sub(LOGIND, "org.freedesktop.login1.Manager", "PrepareForSleep", "/org/freedesktop/login1", None,
+            Gio.DBusSignalFlags.NONE, self.on_signal)
+        Gio.bus_watch_name_on_connection(self.bus, BLUEZ, Gio.BusNameWatcherFlags.NONE, self.appeared, self.vanished)
+
+
+def state_file():
+    base = os.environ.get("XDG_STATE_HOME") or os.path.join(os.path.expanduser("~"), ".local", "state")
+    return os.path.join(base, "monolith", "bt-reconnect.json")
+
+
+def status(bus, path):
+    try:
+        with open(path, encoding="utf-8") as f:
+            wanted = json.load(f).get("devices", {})
+    except (OSError, ValueError, AttributeError):
+        wanted = {}
+    print(f"state: {path}")
+    try:
+        (objs,) = bus.call_sync(BLUEZ, "/", OBJMGR, "GetManagedObjects", None, None,
+                                Gio.DBusCallFlags.NONE, 5000, None).unpack()
+    except GLib.Error as e:
+        Gio.DBusError.strip_remote_error(e)
+        print(f"bluetoothd: unreachable ({e.message})")
+        objs = {}
+    adapters = {p: ifs[ADAPTER] for p, ifs in objs.items() if ADAPTER in ifs}
+    for a in adapters.values():
+        print(f"adapter {a.get('Address')}: powered={'yes' if a.get('Powered') else 'no'} "
+              f"state={a.get('PowerState', '?')}")
+    seen = set()
+    for p, ifs in sorted(objs.items()):
+        d = ifs.get(DEVICE)
+        if not d or not bonded(d):
+            continue
+        k = f"{adapters.get(str(d.get('Adapter')), {}).get('Address', '?')}/{d.get('Address')}"
+        seen.add(k)
+        flags = [f for f, on in (("connected", d.get("Connected")), ("trusted", d.get("Trusted")),
+                                 ("blocked", d.get("Blocked")), ("restore", k in wanted)) if on]
+        print(f"  {d.get('Address')}  {d.get('Alias') or d.get('Name') or '?'}  [{' '.join(flags)}]")
+    for k, v in wanted.items():
+        if k not in seen:
+            print(f"  {k.split('/')[-1]}  {v.get('name', '?')}  [restore, not known to bluetoothd]")
+
+
+def main():
+    ap = argparse.ArgumentParser(description="Reconnect paired, trusted Bluetooth devices (MONOLITH).")
+    ap.add_argument("--status", action="store_true", help="print the paired devices and which are restored")
+    ap.add_argument("--bus", choices=("system", "session"), default="system", help="where BlueZ is (tests: session)")
+    ap.add_argument("--state", default=state_file(), help="state file (default: %(default)s)")
+    ap.add_argument("--lock", default="monolith-bt-reconnect", help="machine-wide instance lock name")
+    ap.add_argument("--time-scale", type=float, default=1.0, help=argparse.SUPPRESS)  # tests: shorter waits
+    args = ap.parse_args()
+
+    try:
+        bus = Gio.bus_get_sync(Gio.BusType.SYSTEM if args.bus == "system" else Gio.BusType.SESSION, None)
+    except GLib.Error as e:
+        log(f"no {args.bus} bus: {e.message}")
+        return 1
+    if args.status:
+        status(bus, args.state)
+        return 0
+
+    loop = GLib.MainLoop()
+    try:  # GLib >= 2.80 moved it to GLibUnix
+        gi.require_version("GLibUnix", "2.0")
+        from gi.repository import GLibUnix
+        signal_add = GLibUnix.signal_add
+    except (ImportError, ValueError):
+        signal_add = GLib.unix_signal_add
+    for s in (signal.SIGINT, signal.SIGTERM):
+        signal_add(GLib.PRIORITY_DEFAULT, s, loop.quit)
+
+    # one instance per machine (two sessions logged in would page the same devices twice); an abstract
+    # socket is released by the kernel when the process dies, so a crash never leaves a stale lock
+    lock = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+    rec = Reconnector(bus, args.state, args.time_scale)
+    waiting = []
+
+    def try_lock():
+        try:
+            lock.bind("\0" + args.lock)
+        except OSError:
+            if not waiting:
+                waiting.append(True)
+                log("another instance (another session) is reconnecting devices: waiting for it to stop")
+            return True
+        if waiting:
+            log("the other instance is gone: taking over")
+        rec.start()
+        return False
+
+    if try_lock():
+        GLib.timeout_add(max(200, int(30000 * args.time_scale)), try_lock)
+    loop.run()
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

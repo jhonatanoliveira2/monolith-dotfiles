@@ -210,6 +210,7 @@ O Home Manager avulso também funciona: importe `monolith.homeManagerModules.def
 | `homeUsers` | `[ ]` | usuários que recebem `programs.monolith.enable` (módulo NixOS do Home Manager) |
 | `battery.chargeLimit` | `null` | limite de carga inicial em %; Configurações > Bateria muda depois |
 | `gpuScreenRecorder` | `true` | gravação com SUPER+R, com as capabilities necessárias |
+| `bluetooth.autoReconnect` | `true` | serviço de usuário que reconecta os dispositivos pareados e confiáveis que estavam conectados (boot, retomada, volta ao alcance); veja [Reconexão automática do Bluetooth](configuracao.md#reconexão-automática-do-bluetooth) |
 | `boot.enable` | `false` | a experiência de boot abaixo |
 | `boot.silent` | `true` | `quiet` e níveis de log baixos (as mensagens ficam no journal) |
 | `boot.plymouth.enable` | `true` | splash do MONOLITH, inclusive para senhas LUKS |

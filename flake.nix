@@ -47,6 +47,7 @@
           inherit (set)
             shell
             scripts
+            bt-reconnect
             nothp
             speex-ladspa
             branding

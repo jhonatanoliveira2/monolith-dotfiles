@@ -145,6 +145,30 @@ Menu `Super` → **Configurações** (ou `qs ipc call shell settings <página>`)
 - **Busca de Bluetooth** mantém o pedido ativo por 60 s: se o BlueZ derrubar a descoberta logo após iniciar, o
   shell pede de novo sozinho, então um clique em **Procurar** basta.
 
+## Reconexão automática do Bluetooth
+
+O BlueZ guarda o pareamento entre reinicializações, mas não pede conexão depois do boot. O `monolith-bt-reconnect`,
+um serviço de usuário do systemd (`~/.config/systemd/user/monolith-bt-reconnect.service`, habilitado pelo
+instalador junto com o `bluetooth.service`), faz isso sem o shell:
+
+- **Quais dispositivos**: os que estavam conectados e continuam pareados e **confiáveis** (o menu Bluetooth marca
+  o dispositivo como confiável ao conectar; para um pareado em outro lugar, `bluetoothctl trust <endereço>`). A
+  lista fica em `~/.local/state/monolith/bt-reconnect.json`. Na primeira execução, ele adota os dispositivos
+  conectados naquele momento.
+- **Quando**: no login, quando o adaptador aparece ou liga, depois que o `bluetoothd` reinicia, ao voltar da
+  suspensão, quando a busca encontra o dispositivo e após uma perda de link (fora de alcance). Um dispositivo
+  desligado é tentado de novo em intervalos crescentes (2 s, 5 s, 10 s … até 2 min, e 5 min depois de meia hora;
+  teclados, mouses e controles, que se reconectam sozinhos ao computador, com menos frequência). Fones esperam o
+  PipeWire subir. Uma conexão por vez.
+- **O que ele respeita**: um dispositivo desconectado neste computador (menu, `bluetoothctl`, Blueman) fica
+  desconectado até ser conectado de novo; um que desliga por conta própria (desligado, ou trocado para o celular)
+  não é chamado repetidamente, e volta no próximo boot ou retomada, ou quando ele mesmo se reconecta. Desligar o
+  Bluetooth ou suspender não esquece nada. Um dispositivo esquecido, despareado ou que deixa de ser confiável sai
+  da lista. A confiança e o `/etc/bluetooth/main.conf` nunca são alterados.
+- **Verificar / logs**: `~/.local/bin/monolith-bt-reconnect --status` lista os dispositivos pareados e quais são
+  restaurados; `journalctl --user -u monolith-bt-reconnect` mostra cada tentativa. Para desligar:
+  `systemctl --user disable --now monolith-bt-reconnect` (NixOS: `monolith.bluetooth.autoReconnect = false`).
+
 ## Requisições de rede feitas pelo shell
 
 O shell contata os serviços abaixo, e só quando o recurso que precisa deles está em uso. Cada um pode ser

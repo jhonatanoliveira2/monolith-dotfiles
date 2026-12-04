@@ -63,7 +63,9 @@ brightnessctl               # media-keys.lua brightness keys and the Quickshell 
 networkmanager              # Quickshell network menu (native D-Bus backend) and nmcli; iwd / systemd-networkd also work
 network-manager-applet      # nm-connection-editor ("Advanced" in the network menu)
 blueman                     # "Manager" button of the Bluetooth menu (blueman-manager)
+bluez                       # bluetoothd (bluetooth.service, enabled by the installer): the Bluetooth stack
 bluez-utils                 # bluetoothctl: pairing agent of the Quickshell Bluetooth menu (PIN / passkey prompts)
+python-gobject              # monolith-bt-reconnect: reconnects paired devices after boot / resume (D-Bus via Gio)
 curl                        # Quickshell cover cache, YouTube Music API and update check
 udisks2                     # disk health (SMART / NVMe wear) in Settings > Storage
 pciutils                    # lspci: GPU name in Settings > System

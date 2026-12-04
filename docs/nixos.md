@@ -206,6 +206,7 @@ Standalone Home Manager works too: import `monolith.homeManagerModules.default` 
 | `homeUsers` | `[ ]` | users that get `programs.monolith.enable` (Home Manager NixOS module) |
 | `battery.chargeLimit` | `null` | initial charge limit in %; Settings > Battery changes it later |
 | `gpuScreenRecorder` | `true` | SUPER+R recording with the needed capabilities |
+| `bluetooth.autoReconnect` | `true` | user service that reconnects the paired, trusted devices that were connected (boot, resume, back in range); see [Bluetooth auto-reconnect](config.md#bluetooth-auto-reconnect) |
 | `nvidia.enable` | `false` | NVIDIA driver, see [NVIDIA](#nvidia) |
 | `nvidia.open` | `true` | open kernel modules (Turing / GTX 16xx and newer); `false` for older cards |
 | `nvidia.package` | `nvidiaPackages.stable` | driver branch (`config.boot.kernelPackages.nvidiaPackages.<name>`) |

@@ -29,6 +29,12 @@ ls -t ~/.local/state/monolith-dotfiles/*.log | head -1
 
 **A sessão inicia sem barra ou menus.** O desktop usa Quickshell. Confirme que o pacote `quickshell` está instalado e que `~/.config/quickshell/shell.qml` foi copiado. Rode `./scripts/check-dependencies.sh` para identificar dependências e arquivos ausentes.
 
+**Um dispositivo Bluetooth não reconecta após reiniciar.** Execute `~/.local/bin/monolith-bt-reconnect --status`:
+o dispositivo precisa estar `trusted` e marcado `restore` (conecte-o uma vez pelo menu Bluetooth). Confira
+`systemctl is-enabled bluetooth.service` e `systemctl --user status monolith-bt-reconnect`, e leia
+`journalctl --user -u monolith-bt-reconnect`. Um dispositivo desconectado de propósito só volta depois de ser
+conectado de novo. Veja [Reconexão automática do Bluetooth](configuracao.md#reconexão-automática-do-bluetooth).
+
 **A rede, Bluetooth, áudio ou brilho não responde.** Confirme que os pacotes correspondentes estão instalados e que os serviços necessários estão ativos. A configuração de cada controle fica sob `configs/.config/quickshell/`.
 
 **Wallpapers não aparecem.** Confira se as imagens estão em `~/Pictures/Wallpapers` ou os vídeos em `~/Videos/wallpaper-live`, e se `awww`, `mpvpaper`, `ffmpeg`, `jq` e `rofi` estão disponíveis. Limpe as prévias antigas com `wallpaper-menu --clear-cache`.

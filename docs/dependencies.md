@@ -31,7 +31,7 @@ The installer does not run `pacman -Sy`. If a package cannot be found, update th
 | `ffmpeg` | Wallpaper-menu previews |
 | `pipewire`, `pipewire-pulse`, `wireplumber`, `playerctl` | Audio and media controls |
 | `brightnessctl` | Brightness controls |
-| `networkmanager`, `network-manager-applet`, `blueman`, `bluez-utils`, `curl` | Network (iwd and systemd-networkd also work), Bluetooth (bluetoothctl is the pairing agent) and connectivity checks |
+| `networkmanager`, `network-manager-applet`, `blueman`, `bluez`, `bluez-utils`, `python-gobject`, `curl` | Network (iwd and systemd-networkd also work), Bluetooth (bluetoothd; bluetoothctl is the pairing agent; `python-gobject` runs `monolith-bt-reconnect`, which reconnects devices after a reboot) and connectivity checks |
 | `udisks2`, `pciutils`, `pacman-contrib` | Disk health, GPU name and pacman cache cleanup (Settings app) |
 
 ## Official repositories — optional

@@ -33,6 +33,12 @@ ls -t ~/.local/state/monolith-dotfiles/*.log | head -1
 
 **Network, Bluetooth, audio or brightness controls do not respond.** Confirm that the relevant packages are installed and required services are active. The controls are configured under `configs/.config/quickshell/`.
 
+**A Bluetooth device does not reconnect after a reboot.** Run `~/.local/bin/monolith-bt-reconnect --status`: the
+device must be `trusted` and marked `restore` (connect it once from the Bluetooth menu). Check
+`systemctl is-enabled bluetooth.service` and `systemctl --user status monolith-bt-reconnect`, and read
+`journalctl --user -u monolith-bt-reconnect`. A device that was disconnected on purpose is not brought back until
+it is connected again. See [Bluetooth auto-reconnect](config.md#bluetooth-auto-reconnect).
+
 **Wallpapers are missing.** Check that images are in `~/Pictures/Wallpapers` or videos in `~/Videos/wallpaper-live`, and that `awww`, `mpvpaper`, `ffmpeg`, `jq` and `rofi` are available. Clear old previews with `wallpaper-menu --clear-cache`.
 
 **Language or time does not match your preference.** The configuration sets `pt_BR.UTF-8`. Generate that locale on the system if needed; the installer only warns and does not change the system-wide locale configuration.

@@ -36,6 +36,8 @@ let
   ignored =
     rel:
     lib.hasPrefix "quickshell/" rel
+    # user units: the NixOS module declares them (systemd.user.services), with store paths
+    || lib.hasPrefix "systemd/" rel
     || lib.elem (baseNameOf rel) [
       ".gitkeep"
       ".gitignore"

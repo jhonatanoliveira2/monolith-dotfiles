@@ -13,6 +13,8 @@ rec {
   shell = callPackage ./shell.nix { };
   # ~/.local/bin helpers (wallpaper-menu, monolith-theme, monolith-vscode) with their tools on PATH
   scripts = callPackage ./scripts.nix { inherit dotmatrix; };
+  # Bluetooth auto-reconnect, a user service of the NixOS module (monolith.bluetooth.autoReconnect)
+  bt-reconnect = callPackage ./bt-reconnect.nix { };
   # prctl(PR_SET_THP_DISABLE) launcher used by scripts/start.sh instead of python3
   nothp = callPackage ./nothp.nix { };
   # SpeexDSP noise suppression as a LADSPA plugin (programs.monolith.micNoise.speex)

@@ -144,6 +144,28 @@ Microphone, Widgets, Notifications, Network, Bluetooth, Power (laptops only), St
 - **Bluetooth scan** keeps the request alive for 60 s: if BlueZ drops discovery right after it starts, the shell
   asks again by itself, so one click on **Scan** is enough.
 
+## Bluetooth auto-reconnect
+
+BlueZ keeps the pairing across reboots but does not ask for a connection after a boot. `monolith-bt-reconnect`, a
+systemd user service (`~/.config/systemd/user/monolith-bt-reconnect.service`, enabled by the installer together
+with `bluetooth.service`), does it without the shell:
+
+- **Which devices**: the ones that were connected and are still paired and **trusted** (the Bluetooth menu trusts
+  a device when it connects it; for one paired elsewhere, `bluetoothctl trust <address>`). The list is kept in
+  `~/.local/state/monolith/bt-reconnect.json`. On its first run it takes the devices connected at that moment.
+- **When**: at login, when the adapter appears or turns on, after `bluetoothd` restarts, after a resume, when
+  discovery sees the device, and after a link loss (out of range). A device that is off is tried again at growing
+  intervals (2 s, 5 s, 10 s … up to 2 min, 5 min after half an hour; keyboards, mice and gamepads, which reconnect
+  to the computer by themselves, less often). Headphones wait until PipeWire is up. One connection at a time.
+- **What it leaves alone**: a device disconnected on this computer (menu, `bluetoothctl`, Blueman) stays
+  disconnected until it is connected again; one that hangs up by itself (turned off, switched to the phone) is not
+  polled, and comes back at the next boot or resume, or when it reconnects by itself. Turning Bluetooth off or
+  suspending does not forget anything. A device that is forgotten, unpaired or untrusted is dropped. Trust and
+  `/etc/bluetooth/main.conf` are never changed.
+- **Check / logs**: `~/.local/bin/monolith-bt-reconnect --status` lists the paired devices and which ones are
+  restored; `journalctl --user -u monolith-bt-reconnect` shows each attempt. Turn it off with
+  `systemctl --user disable --now monolith-bt-reconnect` (NixOS: `monolith.bluetooth.autoReconnect = false`).
+
 ## Network requests made by the shell
 
 The shell contacts the services below, and only when the feature that needs them is in use. Each one can be turned

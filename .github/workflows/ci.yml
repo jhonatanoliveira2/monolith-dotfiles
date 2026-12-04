@@ -21,7 +21,8 @@ jobs:
       - name: Install the linters
         run: |
           sudo apt-get update -q
-          sudo apt-get install -y -q --no-install-recommends shellcheck lua-check lua5.4 jq qt6-declarative-dev-tools
+          sudo apt-get install -y -q --no-install-recommends shellcheck lua-check lua5.4 jq qt6-declarative-dev-tools \
+            python3-gi gir1.2-glib-2.0 dbus
 
       - name: Lint (shell, Lua, Python, QML syntax)
         run: |
@@ -37,6 +38,9 @@ jobs:
 
       - name: Installer
         run: bash tests/test-installer.sh
+
+      - name: Bluetooth auto-reconnect (fake BlueZ on a private D-Bus)
+        run: bash tests/test-bt-reconnect.sh
 
       - name: NixOS guided installer (no disk is touched)
         run: bash tests/test-nixos-install.sh

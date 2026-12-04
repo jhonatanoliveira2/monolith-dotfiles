@@ -758,6 +758,50 @@ configure_vscode() {
     if (( rc == 0 )); then ui_ok "$(t vscode.applied)"; else warn_later "$(t vscode.failed)"; fi
 }
 
+# Bluetooth after a reboot: bluetoothd starts with the system (bluetooth.service, enabled after asking; a masked
+# unit is left alone), and monolith-bt-reconnect, a user unit (~/.config/systemd/user), connects again the
+# devices that were connected (docs/config.md, "Bluetooth"). The unit is enabled with the link
+# `systemctl --user enable` makes, so this also works without a running user manager (a TTY, a chroot).
+configure_bluetooth() {
+    local name=monolith-bt-reconnect.service state
+    local dir=$TARGET_HOME/.config/systemd/user
+    [[ -f $dir/$name ]] || return 0
+    if (( OPT_DRY )); then
+        ui_info "$(t bt.reconnect_would)"
+        return 0
+    fi
+    if real_session && command -v systemctl >/dev/null 2>&1 && [[ -d /run/systemd/system ]]; then
+        state=$(systemctl is-enabled bluetooth.service 2>/dev/null) || true
+        case $state in
+            disabled)
+                if command -v sudo >/dev/null 2>&1 && ui_confirm "$(t bt.service_ask)" y; then
+                    if run_cmd sudo systemctl enable --now bluetooth.service; then
+                        ui_ok "$(t bt.service_enabled)"
+                    else
+                        warn_later "$(t bt.service_failed)"
+                    fi
+                else
+                    warn_later "$(t bt.service_failed)"
+                fi
+                ;;
+            masked*) ui_warn "$(t bt.service_masked)" ;;
+            *) ;; # enabled, or bluez not installed (reported by check-dependencies.sh)
+        esac
+    fi
+    if ! python3 -c 'import gi; gi.require_version("Gio", "2.0")' >/dev/null 2>&1; then
+        warn_later "$(t bt.no_gi)"
+        return 0
+    fi
+    mkdir -p -- "$dir/default.target.wants" && ln -sfn "../$name" "$dir/default.target.wants/$name" || return 0
+    log INFO "user unit enabled: $name"
+    if real_session && systemctl --user daemon-reload >>"$LOG_FILE" 2>&1 &&
+        systemctl --user restart "$name" >>"$LOG_FILE" 2>&1; then
+        ui_ok "$(t bt.reconnect_on)"
+    else
+        ui_ok "$(t bt.reconnect_later)"
+    fi
+}
+
 # The theme chosen (scripts/nothing-theme.sh): Nothing turns it on; default turns it off when it was on; with
 # no choice, a Nothing theme already on is brought up to date from this checkout (renderer, cursor, icons...).
 # "on --refresh" keeps the parts chosen before.
@@ -788,6 +832,7 @@ step_verify() {
         install_icons
         apply_gtk_theme
         configure_vscode
+        configure_bluetooth
         configure_quickshell
         configure_nothing
         return 0
@@ -813,6 +858,7 @@ step_verify() {
     install_icons
     apply_gtk_theme
     configure_vscode
+    configure_bluetooth
     configure_quickshell
     configure_nothing
     printf '\n'

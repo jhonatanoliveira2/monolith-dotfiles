@@ -16,6 +16,7 @@ let
     types
     ;
   cfg = config.monolith;
+  mpkgs = import ../../pkgs { inherit pkgs; };
 
   # Settings > Battery > charge limit: the shell stores the value here (services/Battery.qml, via pkexec);
   # this applies it at every boot. /etc/udev is generated from the configuration on NixOS.
@@ -62,6 +63,16 @@ in
       '';
     };
 
+    bluetooth.autoReconnect = mkOption {
+      type = types.bool;
+      default = true;
+      description = ''
+        Connect again, without the user, the paired and trusted Bluetooth devices that were connected: after a
+        boot, a resume, the adapter turning on, or when they come back in range (monolith-bt-reconnect, a user
+        service; a device disconnected on purpose is left alone). Needs hardware.bluetooth.enable.
+      '';
+    };
+
     gpuScreenRecorder = mkOption {
       type = types.bool;
       default = true;
@@ -90,6 +101,7 @@ in
       };
       networking.networkmanager.enable = mkDefault true;
       hardware.bluetooth.enable = mkDefault true;
+      hardware.bluetooth.powerOnBoot = mkDefault true; # the adapter is on at boot (BlueZ AutoEnable)
       services.blueman.enable = mkDefault true;
       services.upower.enable = true;
       services.power-profiles-daemon.enable = mkDefault true;
@@ -128,6 +140,24 @@ in
           ExecStart = applyChargeLimit;
         };
       };
+
+      # the session's service (headsets need its PipeWire); same unit as configs/.config/systemd/user on Arch
+      systemd.user.services.monolith-bt-reconnect =
+        mkIf (cfg.bluetooth.autoReconnect && config.hardware.bluetooth.enable)
+          {
+            description = "MONOLITH Bluetooth auto-reconnect";
+            wantedBy = [ "default.target" ];
+            after = [
+              "pipewire.service"
+              "wireplumber.service"
+            ];
+            serviceConfig = {
+              ExecStart = lib.getExe mpkgs.bt-reconnect;
+              Restart = "on-failure";
+              RestartSec = 10;
+              Nice = 5;
+            };
+          };
 
       warnings = lib.optional (
         cfg.homeUsers != [ ] && !(options ? home-manager)

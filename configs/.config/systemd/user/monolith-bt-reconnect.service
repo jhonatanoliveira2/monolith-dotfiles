@@ -1,0 +1,17 @@
+# MONOLITH: reconnect the Bluetooth devices that were connected (boot, login, resume, back in range).
+# Runs in the user's session (headsets need the session's PipeWire), without the shell. Enabled by
+# scripts/install.sh (systemctl --user enable --now); on NixOS the module declares its own copy.
+# Logs: journalctl --user -u monolith-bt-reconnect    State: ~/.local/bin/monolith-bt-reconnect --status
+[Unit]
+Description=MONOLITH Bluetooth auto-reconnect
+After=pipewire.service wireplumber.service
+
+[Service]
+Type=simple
+ExecStart=%h/.local/bin/monolith-bt-reconnect
+Restart=on-failure
+RestartSec=10
+Nice=5
+
+[Install]
+WantedBy=default.target
