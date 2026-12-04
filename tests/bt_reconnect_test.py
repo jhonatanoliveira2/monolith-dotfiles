@@ -5,6 +5,7 @@ org.freedesktop.login1 on the session bus and plays the adapter and the devices;
 child with --bus session and a shortened clock (--time-scale). Nothing of the real Bluetooth stack is touched.
 """
 
+import glob
 import json
 import os
 import shutil
@@ -319,4 +320,11 @@ def main():
 
 
 if __name__ == "__main__":
-    sys.exit(main())
+    try:
+        sys.exit(main())
+    except Exception:
+        # a check that crashed: show what the daemon said before the traceback
+        for d in sorted(glob.glob(os.path.join(tempfile.gettempdir(), "bt-reconnect-*"))):
+            with open(os.path.join(d, "daemon.log")) as f:
+                print("--- daemon log ---\n" + f.read())
+        raise
