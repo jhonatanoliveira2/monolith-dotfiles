@@ -10,7 +10,8 @@
 #     misc:allow_session_lock_restore in hypr/modules/core.lua).
 # Only one lock at a time (flock). Before locking, every monitor is captured (grim, PPM, in
 # $XDG_RUNTIME_DIR/monolith-lock, a folder only the user can read) for the default theme's blurred background;
-# the captures are deleted when the lock ends.
+# the captures are deleted when the lock ends. The Nothing theme's lock is black (dot grid, halftone corner) and
+# nothing on the screen is captured then (privacy).
 set -u
 RUN="${XDG_RUNTIME_DIR:-/tmp}/monolith-lock"
 mkdir -p "$RUN" && chmod 700 "$RUN" || exit 1
@@ -31,6 +32,16 @@ if command -v jq >/dev/null 2>&1 && [[ -r $SETTINGS ]]; then
 fi
 [[ $engine != hyprlock && -n $QS && -r $LOCK_QML ]] || fallback
 
+# the Nothing theme is on (as core/Nothing.qml decides): nothing.json has its defaults, and "enabled" comes from
+# the overrides in settings.json, else from those defaults
+nothing=false
+NOTHING_JSON="${XDG_CONFIG_HOME:-$HOME/.config}/monolith/nothing.json"
+if command -v jq >/dev/null 2>&1 && [[ -r $NOTHING_JSON ]]; then
+    def=$(jq -r 'if type == "object" and (.defaults | type) == "object" then (.defaults.enabled == true | tostring) else "none" end' "$NOTHING_JSON" 2>/dev/null)
+    over=$(jq -r 'if type == "object" and (.nothing | type) == "object" and (.nothing | has("enabled")) then (.nothing.enabled == true | tostring) else "" end' "$SETTINGS" 2>/dev/null)
+    [[ $def == true || $def == false ]] && nothing=${over:-$def}
+fi
+
 pam=login
 [[ -e /etc/pam.d/hyprlock ]] && pam=hyprlock     # hyprlock's own service: present on Arch and with programs.hyprlock on NixOS
 
@@ -45,7 +56,7 @@ if command -v hyprctl >/dev/null 2>&1 && command -v jq >/dev/null 2>&1; then
 fi
 
 cleanup
-if command -v grim >/dev/null 2>&1; then
+if [[ $nothing != true ]] && command -v grim >/dev/null 2>&1; then
     for o in $outputs; do grim -t ppm -o "$o" "$RUN/$o.ppm" 2>/dev/null & done
     wait
 fi

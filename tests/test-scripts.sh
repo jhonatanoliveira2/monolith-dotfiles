@@ -205,6 +205,7 @@ SH
         LOCKHOME=$h LOCKLOG="$h/log"; : >"$LOCKLOG"
         [[ -n ${SETTINGS_JSON:-} ]] && printf '%s\n' "$SETTINGS_JSON" >"$h/.local/state/quickshell-monolith/settings.json"
         [[ ${NO_QML:-} == 1 ]] && rm -f "$h/.config/quickshell/lock.qml"
+        [[ -n ${NOTHING_JSON:-} ]] && { mkdir -p "$h/.config/monolith"; printf '%s\n' "$NOTHING_JSON" >"$h/.config/monolith/nothing.json"; }
         env -i PATH="$LB:$PATH" HOME="$h" XDG_RUNTIME_DIR="$h/run" LOCKLOG="$LOCKLOG" FAKE_QS="${FAKE_QS:-lock}" FAKE_PRIMARY="${FAKE_PRIMARY:-}" \
             timeout 20 bash "$L" 2>/dev/null
     }
@@ -215,6 +216,15 @@ SH
     check "a clean unlock does not start hyprlock" bash -c "! grep -qx hyprlock '$LOCKLOG'"
     FAKE_QS=lock FAKE_PRIMARY="" lockrun
     check "no main monitor set: the focused one" grep -q "PRIMARY=HDMI-A-1" "$LOCKLOG"
+    # Nothing theme: a black lock, and nothing on the screen is captured (privacy)
+    NOTHING_JSON='{ "defaults": { "enabled": true } }' FAKE_QS=lock lockrun
+    check "Nothing theme on: no monitor is captured" grep -q "SHOTS=0" "$LOCKLOG"
+    NOTHING_JSON='{ "defaults": { "enabled": true } }' SETTINGS_JSON='{ "nothing": { "enabled": false } }' FAKE_QS=lock lockrun
+    check "Nothing turned off in Settings: the monitors are captured" grep -q "SHOTS=2" "$LOCKLOG"
+    NOTHING_JSON='{ "defaults": { "enabled": false } }' SETTINGS_JSON='{ "nothing": { "enabled": true } }' FAKE_QS=lock lockrun
+    check "Nothing turned on in Settings: no monitor is captured" grep -q "SHOTS=0" "$LOCKLOG"
+    NOTHING_JSON='{ "enabled": true }' FAKE_QS=lock lockrun
+    check "a nothing.json without defaults does not turn the theme on" grep -q "SHOTS=2" "$LOCKLOG"
     FAKE_QS=crash lockrun
     check "lock.qml dies while locked: hyprlock takes over" grep -qx hyprlock "$LOCKLOG"
     SETTINGS_JSON='{ "lockScreen": "hyprlock" }' lockrun

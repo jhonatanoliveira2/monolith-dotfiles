@@ -172,10 +172,11 @@ processo do Quickshell separado (uma queda ou recarga do shell nunca desbloqueia
   disco, CPU do último minuto); suspender, reiniciar e desligar no canto inferior direito (reiniciar e desligar
   pedem um segundo clique). **Outros monitores**: o relógio e a data.
 - **Visual**: os dois temas têm as mesmas formas: relógio grande, clima e medidor em círculo, cards arredondados,
-  capa redonda e uma grade de pontos uniforme na tela toda. O tema padrão desfoca uma captura feita logo antes de
-  bloquear (guardada em `$XDG_RUNTIME_DIR/monolith-lock`, apagada ao desbloquear) e usa as cores e a fonte do tema
-  de cores, com anéis e barras contínuos; o tema Nothing é preto, com números em Doto, anéis e barras de LEDs e a
-  capa em LEDs (ver [o tema Nothing](nothing-theme.pt-br.md)). O relógio usa Doto sempre que essa fonte está
+  capa redonda e uma grade de pontos fraca. O tema padrão desfoca uma captura feita logo antes de bloquear (guardada
+  em `$XDG_RUNTIME_DIR/monolith-lock`, apagada ao desbloquear), com grade de pontos uniforme, as cores e a fonte do
+  tema de cores e anéis e barras contínuos; o tema Nothing é preto com grade de pontos e halftone no canto e, por
+  privacidade, nada da tela é capturado (não se tira captura), com números em Doto, anéis e barras de LEDs e a capa
+  em LEDs (ver [o tema Nothing](nothing-theme.pt-br.md)). O relógio usa Doto sempre que essa fonte está
   instalada, e diminui quando chegaria aos cards.
 - **Senha**: PAM, pelo serviço do hyprlock (`/etc/pam.d/hyprlock`) quando existe, senão `login`. Enter confere, Esc
   limpa o campo; senha errada deixa o campo vermelho e ele treme; Caps Lock mostra um aviso; com vários layouts de

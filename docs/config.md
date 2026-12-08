@@ -169,10 +169,11 @@ Quickshell process of its own (a crash or reload of the shell never unlocks the 
   last minute); suspend, reboot and power off at the bottom right (reboot and power off ask for a second click).
   **Other monitors**: the clock and the date.
 - **Look**: both themes share the same shapes: a large clock, round weather and gauge cards, rounded cards, a round
-  cover and an even dot grid over the whole screen. The default theme blurs a screenshot taken just before locking
-  (kept in `$XDG_RUNTIME_DIR/monolith-lock`, deleted at unlock) and uses the colour theme's colours and font, with
-  continuous rings and bars; the Nothing theme is black, with Doto numbers, rings and bars of LEDs and the cover as
-  LEDs (see [the Nothing theme](nothing-theme.md)). The clock uses Doto whenever that font is installed, and gets
+  cover and a faint dot grid. The default theme blurs a screenshot taken just before locking (kept in
+  `$XDG_RUNTIME_DIR/monolith-lock`, deleted at unlock), with an even dot grid, the colour theme's colours and font and
+  continuous rings and bars; the Nothing theme is black with a dot grid and a halftone corner, and for privacy
+  nothing on the screen is captured (no screenshot is taken), with Doto numbers, rings and bars of LEDs and the cover
+  as LEDs (see [the Nothing theme](nothing-theme.md)). The clock uses Doto whenever that font is installed, and gets
   smaller when it would reach the cards.
 - **Password**: PAM, through hyprlock's service (`/etc/pam.d/hyprlock`) when present, else `login`. Enter checks it,
   Esc clears the field; a wrong password turns the field red and shakes it; Caps Lock shows a notice; with several

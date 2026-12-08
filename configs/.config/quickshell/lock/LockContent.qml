@@ -15,9 +15,10 @@ import "../dash/dash.js" as Dash
 //   bottom right - suspend, reboot, power off (the last two ask for a second click).
 // On the other monitors the clock and the date only. Drawn for 1920 x 1080 and scaled to the screen.
 // One structure and one set of shapes for both themes (the reference dashboard's: round weather and gauge, rounded
-// cards, a large clock, an even faint dot grid); only colours and fonts change: Nothing - black,
-// white dots, Doto; default - the blurred screenshot lock.sh takes before locking, dots in the theme's foreground,
-// the theme's font.
+// cards, a large clock, a faint dot grid); only the look changes: Nothing - the reference's background, black with
+// white dots and a halftone corner (no screenshot: lock.sh takes none, for privacy), near-black cards, Doto;
+// default - the blurred screenshot lock.sh takes before locking with an even grid in the theme's foreground, the
+// theme's panel and font.
 Rectangle {
     id: surf
     required property QtObject auth
@@ -65,9 +66,15 @@ Rectangle {
         blurEnabled: true; blurMax: 64; blur: 1
         brightness: -0.18
     }
-    // an even dot grid over the whole screen, in both themes (it hides itself outside Nothing elsewhere); no
-    // halftone corner (the user's choice: the same dots everywhere)
+    // the dot grid in both themes (it hides itself outside Nothing elsewhere); the halftone corner of the reference
+    // in Nothing only (the default theme keeps its dots even, the user's choice)
     DotGrid { visible: true; anchors.fill: parent; pitch: 32; dot: 2.2; color: Theme.nothing ? Theme.white : Theme.foreground; strength: Theme.nothing ? 0.16 : 0.2 }
+    Halftone {
+        visible: Theme.nothing && surf.primary
+        anchors { right: parent.right; bottom: parent.bottom }
+        width: Math.round(parent.width * 0.42); height: Math.round(parent.height * 0.62)
+        strength: 0.2
+    }
 
     // ── content, drawn for 1920 x 1080 ──
     readonly property real k: Math.max(0.4, Math.min(width / 1920, height / 1080))
