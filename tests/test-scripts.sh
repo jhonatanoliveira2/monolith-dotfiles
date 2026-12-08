@@ -274,7 +274,10 @@ C="$ROOT/configs/.config/hypr/scripts/clipboard.sh"
 CB="$TMP/clipbin"; mkdir -p "$CB"
 ln -sf "$ROOT/tests/fake-cliphist.py" "$CB/cliphist"
 # the focused window's class comes from FAKE_CLASS; the offered types (old wl-clipboard) from FAKE_TYPES
-printf '#!/bin/sh\n[ "$*" = "activewindow -j" ] && printf %s "{\\"class\\": \\"$FAKE_CLASS\\"}"\n' >"$CB/hyprctl"
+cat >"$CB/hyprctl" <<'SH'
+#!/bin/sh
+[ "$*" = "activewindow -j" ] && printf %s "{\"class\": \"$FAKE_CLASS\"}"
+SH
 cat >"$CB/wl-paste" <<'SH'
 #!/bin/sh
 case "$*" in
