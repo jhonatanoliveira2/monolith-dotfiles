@@ -138,5 +138,7 @@ PanelWindow {
             MouseArea { anchors.fill: parent }        // clicks inside the card never reach the backdrop
         }
     }
-    Shortcut { sequence: "Escape"; enabled: win.shown; onActivated: Popups.closeOverlay() }
+    // false while the content uses Esc itself (the clipboard's action menu / confirmation)
+    property bool escCloses: true
+    Shortcut { sequence: "Escape"; enabled: win.shown && win.escCloses; onActivated: Popups.closeOverlay() }
 }

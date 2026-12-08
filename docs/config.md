@@ -123,9 +123,21 @@ Microphone, Widgets, Notifications, Network, Bluetooth, Power (laptops only), St
   wallpaper picker at the bottom centre. In the other styles the launcher and the picker are centred cards.
 - **Desktop widgets** (Settings → Widgets): clock, system, weather and media widgets on the desktop, under the
   windows. **Arrange widgets** (or `qs ipc call widgets edit`) opens the editor: drag to move (snaps to an 8 px
-  grid), × to remove, the toolbar adds more; Esc or **Done** leaves it. Positions are saved per monitor in
-  `settings.json`. A new widget type is one QML file in `quickshell/widgets/` plus one line in
-  `services/Widgets.qml`.
+  grid), drag the bottom-right corner to resize (Shift keeps the type's proportion), S / M / L for the preset
+  sizes, × to remove, the toolbar adds more; Esc or **Done** leaves it. Positions are saved per monitor in
+  `settings.json`.
+  - Each widget has a free size, kept between its type's minimum and maximum. The content follows it: below the
+    small preset it is **compact** (the clock drops the date, the media widget its controls, system and weather
+    their details), above 1.4 × it is **expanded**.
+  - Per widget: **shape** (rounded rectangle with an adjustable radius, square, circle or pill, among the ones its
+    type supports), **style** (`glass`: the theme's opacity, the default; `card`: solid; `outline`; `none`), its
+    own background **opacity** (otherwise the theme's) and the type's **options** (e.g. the clock's seconds).
+  - Widgets saved before this model (`size` small / medium / large) are migrated once, at start, to the same
+    width and height: nothing moves or changes look.
+  - From a script: `qs ipc call widgets list` (JSON with the `uid`s), `widgets size <uid> <w> <h>`,
+    `widgets set <uid> <shape|style|radius|opacity|locked> <value>`, `widgets option <uid> <id> <value>`.
+  - A new widget type is one QML file in `quickshell/widgets/` plus one entry in `services/Widgets.qml` (the
+    fields are described at the top of that file: id, names, glyph, sizes, shapes, options, file).
 - **Storage** reads disk health from UDisks2, without root. Cleanup always scans first and lists what each item
   removes. Removing needs a second, confirming click. pacman and journal cleanup ask for the password through
   `pkexec`.
@@ -143,6 +155,99 @@ Microphone, Widgets, Notifications, Network, Bluetooth, Power (laptops only), St
   `OpenUri` fall back to the browser.
 - **Bluetooth scan** keeps the request alive for 60 s: if BlueZ drops discovery right after it starts, the shell
   asks again by itself, so one click on **Scan** is enough.
+
+## Lock screen
+
+`SUPER + Z`, the idle timer (`hypridle`, 10 min), `loginctl lock-session` and the shell's Lock buttons all run
+`~/.config/hypr/scripts/lock.sh`, which starts the MONOLITH lock screen: `~/.config/quickshell/lock.qml`, a
+Quickshell process of its own (a crash or reload of the shell never unlocks the screen).
+
+- **Main monitor** (Settings > Display, else the focused one): the clock (the colon blinks), the date with the
+  ISO week, a greeting with the profile name (Settings > Profile > *Show on the lock screen*), notifications and
+  the weather, the password field; on the right weather, today's date, a gauge (the GPU while it is awake, else the
+  CPU), now playing (hidden when nothing plays) and the system card (CPU, memory, GPU temperature, disk, CPU of the
+  last minute); suspend, reboot and power off at the bottom right (reboot and power off ask for a second click).
+  **Other monitors**: the clock and the date.
+- **Look**: both themes share the same shapes: a large clock, round weather and gauge cards, rounded cards, a round
+  cover and an even dot grid over the whole screen. The default theme blurs a screenshot taken just before locking
+  (kept in `$XDG_RUNTIME_DIR/monolith-lock`, deleted at unlock) and uses the colour theme's colours and font, with
+  continuous rings and bars; the Nothing theme is black, with Doto numbers, rings and bars of LEDs and the cover as
+  LEDs (see [the Nothing theme](nothing-theme.md)). The clock uses Doto whenever that font is installed, and gets
+  smaller when it would reach the cards.
+- **Password**: PAM, through hyprlock's service (`/etc/pam.d/hyprlock`) when present, else `login`. Enter checks it,
+  Esc clears the field; a wrong password turns the field red and shakes it; Caps Lock shows a notice; with several
+  keyboard layouts the field shows the current one (click to switch).
+- **Data**: nothing is requested from the network. The weather is the last answer the shell saved
+  (`~/.cache/monolith/weather.txt`, shown up to 6 h old), the notification count is asked from the running shell
+  (`qs ipc call notifs count`), the processor readings come from the same sampler as the bar (a sleeping dedicated GPU
+  is never woken).
+- **hyprlock as fallback**: Settings > System > *Lock screen* chooses `MONOLITH` or `hyprlock`
+  (`hypr/hyprlock.conf`). `lock.sh` also falls back to hyprlock when the MONOLITH lock does not lock within 5 s,
+  and when it dies while the session is locked (`misc:allow_session_lock_restore` lets hyprlock take over). Its log
+  is `$XDG_RUNTIME_DIR/monolith-lock/log`.
+- **Testing safely**: keep a second TTY logged in (`Ctrl + Alt + F3`). If the screen ever stays locked without a
+  usable prompt, run `hyprlock` there with `WAYLAND_DISPLAY` and `HYPRLAND_INSTANCE_SIGNATURE` of the session, or
+  `hyprctl --instance 0 dispatch 'hl.dsp.exit()'` to end the session.
+
+## Screenshots and recording
+
+`SUPER + SHIFT + Delete` (area), `SUPER + Delete` (monitor) and `SUPER + R` (record) open the shell's capture
+overlay on the focused monitor (`quickshell/capture/`, `services/Capture.qml`); `qs ipc call capture open
+region|window|screen|record` does too. The screen freezes (grim takes the frame) and dims outside the selection.
+
+- **Modes** (chips at the bottom, `Tab` / `Shift + Tab`): region (drag), window (the window under the pointer on
+  this workspace, a click captures it; `Space` jumps to it), screen (a click captures), record (drag a region, or
+  `Enter` for the whole monitor). Guide lines cross the screen at the pointer; the loupe magnifies the pixels under
+  it with the position and the colour.
+- **Keys**: `Enter` captures, `E` captures and opens the editor, `C` copies the colour under the loupe (hex),
+  `T` cycles the timer (off / 3 / 10 s; with a timer the live screen is captured after the countdown), `Esc` or a
+  right click cancels. The capture binding again during a countdown cancels it.
+- **After a capture**: a short flash, the file in the screenshot folder, the picture in the clipboard, and a card in
+  the corner (open, edit, copy the path, delete) that leaves by itself; clicking the picture opens the editor.
+- **Editor**: pen, arrow, rectangle, pixelate, text (`P A R B T`); red, white, black, grey (`1`-`4`); three
+  thicknesses (`[` `]`); `Ctrl + Z` undoes; `Enter` / `Ctrl + S` saves over the file and copies it; `Esc` drops the
+  marks. `qs ipc call capture edit <file.png>` opens it on any picture.
+- **Recording**: gpu-screen-recorder, region or monitor, with the timer; a red dot and the time in the bar (click to
+  stop); `SUPER + R` again stops; a card shows the video. It picks the GPU that drives the monitor (a sleeping
+  dedicated GPU is not woken). If it does not start, a notification shows its error (log in
+  `$XDG_RUNTIME_DIR/monolith-capture/rec.log`).
+- **Settings > Capture**: screenshot folder (empty = the XDG pictures folder, else `~/Pictures`), file name
+  (`%Y %m %d %H %M %S`, `%F`, `%T`), copy to the clipboard, sound on capture (freedesktop's `screen-capture`
+  sound with `pw-play`, when the sound theme is installed), freeze the screen while selecting, preview card time
+  (0 = no card); recording folder (empty = the XDG videos folder, else `~/Videos`), audio (none, output,
+  microphone, both), frames per second, quality, cursor, codec.
+- **Without the shell** the same keys keep the old flow: `grim` + `slurp`, saved in the XDG pictures folder, and
+  `hypr/scripts/toggle-gsr.sh` for recording (same pid file, so either one stops what the other started).
+
+## Clipboard history
+
+`SUPER + V` opens the clipboard history (`quickshell/clip/`, `services/Clipboard.qml`; `qs ipc call clipboard
+toggle` does too): the launcher's overlay (same size and place; a drawer of the frame with the frame bar), one
+column. Without the shell the same key lists the history in rofi.
+
+- **Storage**: [cliphist](https://github.com/sentriz/cliphist). `hypr/scripts/clipboard.sh watch`, started by
+  `hypr/modules/autostart.lua`, runs one `wl-paste --watch` for text and one for images; each copy goes through
+  `clipboard.sh store`, which skips it while the history is paused, while the session is locked (the MONOLITH lock
+  screen or hyprlock), when it is marked sensitive (password managers: `x-kde-passwordManagerHint = secret`) and
+  when the focused window's class is in the ignored apps. Each stored copy appends its time to
+  `~/.local/state/monolith/clip-times`, which the shell watches: the list updates by itself, nothing polls.
+- **List**: search plus filter chips (all, text, links, images, pinned; `Tab` / `Shift + Tab`). One low row per
+  entry: the type (text, code, link, file; a colour shows as a swatch of itself, an image as a thumbnail), the
+  content on one line, type / size / age, a pin mark and the index. A discreet count at the bottom right.
+- **Preview**: no side panel. When the arrows rest, the selected row grows inline: up to 6 lines of its text, or a
+  larger thumbnail. Only that row's text is decoded, and images only for the rows on screen (thumbnails in
+  `$XDG_RUNTIME_DIR/monolith-clip/thumbs`, gone at logout).
+- **Keys**: `Enter` pastes (copies the entry, then sends `Ctrl + V` to the window that had the focus, or
+  `Ctrl + Shift + V` in a terminal, through Hyprland: no `wtype` or `ydotool`), `Shift + Enter` only copies,
+  `Ctrl + P` pins / unpins, `Del` deletes (twice for a pinned entry), `Ctrl + Del` clears what is not pinned
+  (`Enter` confirms), `Esc` closes. A click is `Enter`; a right click opens the actions.
+- **Pins** are kept apart, in `~/.local/share/monolith/clip-pins/` (one file per pin plus `index.json`): they
+  outlive the item limit and clearing the history.
+- **Settings > Clipboard**: keep a history (off = paused), item limit (pins do not count), `Enter` pastes or only
+  copies, clear the history (two clicks), skip sensitive copies, ignored apps (window classes, comma separated;
+  KeePassXC, Bitwarden and 1Password by default).
+- Opening it with 500 entries takes about 40 ms the first time and about 10 ms after that, until the overlay is
+  built (one frame follows).
 
 ## Bluetooth auto-reconnect
 
@@ -173,7 +278,7 @@ off; nothing else leaves the machine.
 
 | Feature | Service | What is sent | When | Turn off |
 |---|---|---|---|---|
-| Weather (center menu, weather widget) | `api.open-meteo.com`, `air-quality-api.open-meteo.com` | latitude and longitude | when the tab or widget is shown, at most every 20 minutes | Settings > Bar > Center menu (no weather widget, center menu off) |
+| Weather (center menu, weather widget) | `api.open-meteo.com`, `air-quality-api.open-meteo.com` | latitude and longitude | when the tab or widget is shown, at most every 20 minutes (the last answer is kept in `~/.cache/monolith/weather.txt`: a restart and the lock screen reuse it) | Settings > Bar > Center menu (no weather widget, center menu off) |
 | Weather: city lookup | `geocoding-api.open-meteo.com` | the city typed in Settings | once per city | leave the city empty |
 | Weather: location without a city | `ipinfo.io` | your IP address (it is the request itself) | when no city is set | Settings > Bar > Center menu > *Weather: locate by IP* (off: no weather until a city is set) |
 | Lyrics | `lrclib.net`, `music.163.com` (NetEase), `api.lyrics.ovh` | artist, title, album and length of the playing track | when lyrics are shown; results are cached | one switch per source in Settings > Bar > Player; all off = no request |

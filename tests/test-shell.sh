@@ -32,7 +32,9 @@ run_harness() {
     chmod 700 "$h/run"
     cp "$ROOT/tests/qml/$name.qml" "$h/shell/shell.qml"
     local d
-    for d in core services components scripts; do ln -s "$SHELL_DIR/$d" "$h/shell/$d"; done
+    for d in core services components scripts dash lock capture clip widgets; do ln -s "$SHELL_DIR/$d" "$h/shell/$d"; done
+    # RUN_PREP=<function>: fills the runtime dir before the shell starts (e.g. a recorder already running)
+    [[ -n ${RUN_PREP:-} ]] && "$RUN_PREP" "$h/run"
     LOG="$h/log"
     env -i PATH="$PATH" HOME="${HOME_DIR:-$h/home}" XDG_RUNTIME_DIR="$h/run" LANG=C.UTF-8 QT_QPA_PLATFORM=offscreen \
         DBUS_SYSTEM_BUS_ADDRESS=unix:path=/nonexistent "$@" \
@@ -253,6 +255,224 @@ check "the unit carries the model chosen among the installed ones" grep -qx 'Env
 check "... and ONNX Runtime, before Restart=" grep -qzE 'Environment="ORT_DYLIB_PATH=/p/lib/hushmic/libonnxruntime.so"[[:space:]]+Restart=on-failure' "$unit"
 check "the chain is started and becomes the default input" grep -q 'pactl set-default-source monolith_mic' "$HOME_DIR/calls"
 check "the config runs the DPDFNet plugin" grep -q 'label = dpdfnet_mono' "$STATE/micfx.conf"
+
+echo "== lock screen: the password reaches PAM (lock/LockAuth.qml, a PAM service of the test's own)"
+# pam_exec gives the password to the script on stdin (NUL-terminated); only "s3cret" passes
+mkdir -p "$TMP/pam"
+printf '#!%s\nIFS= read -r -d "" p; [[ $p == s3cret ]]\n' "$(command -v bash)" >"$TMP/pam/check.sh"
+chmod +x "$TMP/pam/check.sh"
+printf 'auth required pam_exec.so quiet expose_authtok %s\naccount required pam_permit.so\n' "$TMP/pam/check.sh" >"$TMP/pam/monolith-test"
+new_home
+run_harness lockauth MONOLITH_TEST_PAM_DIR="$TMP/pam"
+check "loads without QML errors" no_qml_errors
+lexpect() { [[ $(result "$1") == "$2" ]] && ok "$3" || ko "$3 (got '$(result "$1")', want '$2')"; }
+lexpect goodBusy true "submit() starts PAM"
+lexpect good "true:false:0:true:true" "the right password unlocks, even with the field cleared at once (B-44)"
+lexpect goodAccepted true "accepted() is emitted"
+lexpect bad "false:true:1:true:true" "a wrong password fails once and clears the buffer"
+lexpect badAccepted false "a wrong password does not unlock"
+lexpect empty "false:0" "an empty password is not sent"
+lexpect emptyBusy false "an empty password does not start PAM"
+lexpect retry "true:1" "after a failure the right password unlocks"
+
+echo "== lock screen: settings are read-only in its process (MONOLITH_SETTINGS_READONLY=1)"
+new_home
+run_harness settings MONOLITH_SETTINGS_READONLY=1 MONOLITH_TEST_CHANGE=1
+check "no file: loads without QML errors" no_qml_errors
+check "no file: nothing is created" test ! -e "$STATE/settings.json"
+new_home
+printf '{ "dnd": false, "volumeStep": 7 }\n' >"$STATE/settings.json"
+cp "$STATE/settings.json" "$TMP/ro-before"
+run_harness settings MONOLITH_SETTINGS_READONLY=1 MONOLITH_TEST_CHANGE=1
+[[ $(result volumeStep) == 7 ]] && ok "valid file: values are read" || ko "valid file: values are read"
+check "valid file: a change in memory is not written" cmp -s "$STATE/settings.json" "$TMP/ro-before"
+new_home
+printf '{ "dnd": true,\n' >"$STATE/settings.json"
+run_harness settings MONOLITH_SETTINGS_READONLY=1
+[[ -z $(find "$STATE" -name 'settings.json.bad-*') ]] && ok "broken file: no copy is made and nothing is written" || ko "broken file: no copy is made and nothing is written"
+
+echo "== dashboard cards: pure helpers (dash/dash.js) and the weather disk cache"
+new_home
+mkdir -p "$HOME_DIR/.cache/monolith"
+fc='{"current":{"temperature_2m":13.4,"apparent_temperature":12,"relative_humidity_2m":80,"is_day":1,"precipitation":0,"weather_code":3,"pressure_msl":1012,"wind_speed_10m":9,"wind_direction_10m":180,"wind_gusts_10m":20,"uv_index":1},"hourly":{"time":["2026-12-08T10:00"],"temperature_2m":[13],"weather_code":[3],"precipitation_probability":[10],"is_day":[1]},"daily":{"time":["2026-12-08"],"weather_code":[3],"temperature_2m_max":[13.2],"temperature_2m_min":[8.1],"precipitation_probability_max":[10],"precipitation_sum":[0],"sunrise":["2026-12-08T07:40"],"sunset":["2026-12-08T17:10"],"uv_index_max":[2]}}'
+printf '1700000000000\t|ip\nLisboa\t38.7\t-9.1\n%s\n{}\n' "$fc" >"$HOME_DIR/.cache/monolith/weather.txt"
+run_harness dash
+check "loads without QML errors" no_qml_errors
+[[ $(result greet7en) == "Good morning," && $(result greet13pt) == "Boa tarde," && $(result greet23en) == "Good evening," ]] && ok "greeting by the hour (EN / PT)" || ko "greeting by the hour (EN / PT)"
+[[ $(result greet4pt) == "Boa noite," && $(result greet12en) == "Good afternoon," && $(result greet18pt) == "Boa noite," ]] && ok "greeting: the edges (04:00, 12:00, 18:00)" || ko "greeting: the edges (04:00, 12:00, 18:00)"
+[[ $(result week20201024) == 43 && $(result week20210103) == 53 && $(result week20261231) == 53 && $(result week20261208) == 50 ]] && ok "ISO week numbers (also across the new year)" || ko "ISO week numbers (also across the new year)"
+[[ $(result dateEn) == "Saturday · 24 October · Week 43" && $(result datePt) == "Sábado · 24 de outubro · Semana 43" ]] && ok "date line (EN / PT)" || ko "date line (EN / PT) [$(result dateEn) | $(result datePt)]"
+[[ $(result lettersEn) == MTWTFSS && $(result lettersPt) == STQQSSD && $(result idxSat) == 5 && $(result idxSun) == 6 && $(result idxMon) == 0 ]] && ok "week row starts on Monday, today's place in it" || ko "week row starts on Monday, today's place in it"
+[[ $(result notif0) == "No notifications" && $(result notif1) == "1 notificação" && $(result notif3) == "3 notifications" ]] && ok "notifications text" || ko "notifications text"
+[[ $(result gaugeGpu) == "GPU:42:40" && $(result gaugeCpu) == "CPU:6:50" && $(result gaugeNone) == false ]] && ok "gauge: the GPU while it reports, else the CPU (a sleeping dGPU is -1)" || ko "gauge: the GPU while it reports, else the CPU [$(result gaugeGpu) $(result gaugeCpu)]"
+[[ $(result decPt) == "15,1" && $(result decEn) == "15.1" && $(result dash) == "—" && $(result dash54) == "54%" ]] && ok "decimal comma in PT, a dash for unknown readings" || ko "decimal comma in PT, a dash for unknown readings"
+[[ $(result freshYes) == true && $(result freshOld) == false && $(result freshNone) == false ]] && ok "weather freshness" || ko "weather freshness"
+[[ $(result weatherOk) == true && $(result weatherTemp) == 13 && $(result weatherAt) == 1700000000000 && $(result weatherPlace) == Lisboa ]] && ok "weather: the cached answer is shown with its own time, no request" || ko "weather: the cached answer is shown with its own time [$(result weatherOk) $(result weatherTemp) $(result weatherAt)]"
+new_home
+mkdir -p "$HOME_DIR/.cache/monolith"
+printf '1700000000000\tPorto|\nLisboa\t38.7\t-9.1\n%s\n{}\n' "$fc" >"$HOME_DIR/.cache/monolith/weather.txt"
+run_harness dash
+[[ $(result weatherOk) == false ]] && ok "weather: a cache made for another place is ignored" || ko "weather: a cache made for another place is ignored"
+new_home
+run_harness dash MONOLITH_TEST_SAVE=1
+[[ $(head -n 1 "$HOME_DIR/.cache/monolith/weather.txt" 2>/dev/null) == $'123\t|ip' ]] && ok "weather: an answer is saved with its time and place setting" || ko "weather: an answer is saved with its time and place setting"
+new_home
+run_harness dash MONOLITH_TEST_SAVE=1 MONOLITH_SETTINGS_READONLY=1
+check "weather: the lock screen's process saves nothing" test ! -e "$HOME_DIR/.cache/monolith/weather.txt"
+
+echo "== capture: helpers (capture/shot.js), folders, recording state, the overlay's crop"
+new_home
+mkdir -p "$HOME_DIR/.config"
+printf 'XDG_PICTURES_DIR="$HOME/Imagens"\nXDG_VIDEOS_DIR="$HOME"\n' >"$HOME_DIR/.config/user-dirs.dirs"
+# a 10 x 8 frame whose every pixel tells where it is (r = 20x, g = 30y, b = 100)
+python3 - "$TMP/frame.ppm" <<'PY'
+import sys
+w, h = 10, 8
+px = bytes(v for y in range(h) for x in range(w) for v in (20 * x, 30 * y, 100))
+open(sys.argv[1], "wb").write(b"P6\n%d %d\n255\n" % (w, h) + px)
+PY
+run_harness capture MONOLITH_TEST_FRAME="$TMP/frame.ppm" MONOLITH_TEST_CROP="$TMP/crop.png"
+check "loads without QML errors" no_qml_errors
+[[ $(result nameDefault) == 2026-12-08_09-05-07.png && $(result nameF) == shot_2026-12-08_09-05-07.png && $(result nameLit) == 'a%b%q.mp4' ]] && ok "file names from the pattern (%F %T %%, unknown codes kept)" || ko "file names from the pattern [$(result nameDefault) $(result nameF) $(result nameLit)]"
+[[ $(result nameSlash) == 2026-x.png && $(result nameEmpty) == 2026-12-08_09-05-07 ]] && ok "file names: no path or hidden file can be made, an empty pattern is the default" || ko "file names: no path or hidden file [$(result nameSlash) $(result nameEmpty)]"
+[[ $(result udPictures) == /h/Imagens && -z $(result udVideos) && -z $(result udMusic) ]] && ok "user-dirs.dirs: a folder is read, one pointing at HOME (switched off) is not" || ko "user-dirs.dirs [$(result udPictures) $(result udVideos)]"
+[[ $(result home1) == /h/Shots && $(result home2) == /h/x && $(result home3) == /abs/p && $(result home4) == '/h/Shots|' ]] && ok "~, \$HOME and relative paths in a folder setting" || ko "~, \$HOME and relative paths in a folder setting [$(result home1) $(result home2) $(result home3) $(result home4)]"
+[[ $(result args1) == '-f 60 -q ultra -cursor yes -k hevc -a default_output|default_input' ]] && ok "recorder options: both audio sources merged, codec, quality" || ko "recorder options [$(result args1)]"
+[[ $(result args2) == '-f 30 -q very_high -cursor no' && $(result args3) == '-f 60 -q high -cursor yes -k av1 -a default_input' ]] && ok "recorder options: no audio, auto codec, unknown quality and fps fall back" || ko "recorder options: fallbacks [$(result args2) | $(result args3)]"
+[[ $(result box) == 1920,0,2048,1152 && $(result boxTurned) == 1080 ]] && ok "monitor box in layout pixels (scale, rotation)" || ko "monitor box [$(result box) $(result boxTurned)]"
+[[ $(result wins) == float,tiled-new,tiled-old && $(result winClip) == 10,10,900,1142 ]] && ok "window mode: this workspace only, no hidden ones, floating and recent on top, clipped to the monitor" || ko "window mode [$(result wins) $(result winClip)]"
+[[ $(result hitFloat) == float && $(result hitNone) == null && $(result layout) == DP-1:5 && $(result layoutBad) == null ]] && ok "window under the pointer; hyprctl output parsed (garbage gives nothing)" || ko "window under the pointer / layout [$(result hitFloat) $(result layout)]"
+[[ $(result crop) == 13,6,126,1434 && $(result grim) == '1930,20 300x200' && $(result gsr) == 300x200+1930+20 ]] && ok "selection -> frame pixels (scale 1.25, kept inside), grim / recorder geometry" || ko "selection geometry [$(result crop) $(result grim) $(result gsr)]"
+[[ $(result rect) == '{"x":10,"y":5,"width":40,"height":35}' && $(result clampOut) == 0 && $(result hex) == '#FF08AB' ]] && ok "drag rectangle, clamping, colour hex" || ko "drag rectangle, clamping, colour hex [$(result rect) $(result hex)]"
+[[ $(result dur) == '1:05|1:02:05|0:00' && $(result next) == 3,0 ]] && ok "recording time, mode cycling" || ko "recording time, mode cycling [$(result dur) $(result next)]"
+[[ $(result pictures) == "$HOME_DIR/Imagens" && $(result videos) == "$HOME_DIR/Videos" ]] && ok "folders: XDG pictures, else ~/Videos" || ko "folders [$(result pictures) $(result videos)]"
+[[ $(result recording) == false ]] && ok "no recorder running: not recording" || ko "no recorder running: not recording"
+# the crop is exact: 5 x 4 pixels from 3,2, colours untouched (PNG read with the standard library)
+crop_exact() {
+    python3 - "$TMP/crop.png" <<'PY'
+import struct, sys, zlib
+d = open(sys.argv[1], "rb").read()
+pos, idat, w, h, ct = 8, b"", 0, 0, 0
+while pos < len(d):
+    n, t = struct.unpack(">I4s", d[pos:pos + 8])
+    c = d[pos + 8:pos + 8 + n]
+    if t == b"IHDR":
+        w, h, bd, ct = struct.unpack(">IIBB", c[:10])
+    elif t == b"IDAT":
+        idat += c
+    pos += 12 + n
+raw, bpp = zlib.decompress(idat), {2: 3, 6: 4}[ct]
+rows, prev, i = [], bytearray(w * bpp), 0
+for _ in range(h):
+    f, line = raw[i], bytearray(raw[i + 1:i + 1 + w * bpp]); i += 1 + w * bpp
+    for x in range(len(line)):
+        a = line[x - bpp] if x >= bpp else 0
+        b = prev[x]; c = prev[x - bpp] if x >= bpp else 0
+        p = a + b - c; pa, pb, pc = abs(p - a), abs(p - b), abs(p - c)
+        line[x] = (line[x] + [0, a, b, (a + b) // 2, a if pa <= pb and pa <= pc else b if pb <= pc else c][f]) & 255
+    rows.append(line); prev = line
+ok = (w, h) == (5, 4) and all(tuple(rows[y][x * bpp:x * bpp + 3]) == (20 * (x + 3), 30 * (y + 2), 100) for y in range(4) for x in range(5))
+sys.exit(0 if ok else 1)
+PY
+}
+[[ $(result cropSaved) == true ]] && check "the overlay's crop: exact size and pixels, nothing scaled" crop_exact || ko "the overlay's crop: the grab was not saved"
+new_home
+mkdir -p "$HOME_DIR/.local/state/quickshell-monolith"
+printf '{"captureDir":"~/Shots/","recordDir":"/srv/rec"}' >"$HOME_DIR/.local/state/quickshell-monolith/settings.json"
+# the fake recorder takes SIGINT back (a background job of a script ignores it; gpu-screen-recorder does not)
+rec_prep() { python3 -c 'import signal, time; signal.signal(signal.SIGINT, signal.SIG_DFL); time.sleep(30)' & echo $! >"$1/monolith-gsr.pid"; printf '1700000000000\t/x/v.mp4\n' >"$1/monolith-gsr.info"; echo $! >"$TMP/rec.pid"; }
+RUN_PREP=rec_prep run_harness capture MONOLITH_TEST_STOP=1
+[[ $(result pictures) == "$HOME_DIR/Shots" && $(result videos) == /srv/rec ]] && ok "folders: the settings win (~ expanded, trailing / dropped)" || ko "folders: the settings win [$(result pictures) $(result videos)]"
+[[ $(result recording) == true && $(result recFile) == /x/v.mp4 && $(result recSince) == 1700000000000 ]] && ok "a recorder already running (pid file, from toggle-gsr.sh too) is picked up with its file and start" || ko "a running recorder is picked up [$(result recording) $(result recFile) $(result recSince)]"
+[[ $(result cardKind) == video && $(result cardShown) == true && $(result cardPath) == /x/v.mp4 ]] && ok "stopping shows the video's card" || ko "stopping shows the video's card [$(result cardKind) $(result cardShown)]"
+rec_gone() { ! kill -0 "$(cat "$TMP/rec.pid")" 2>/dev/null; }
+sleep 0.5
+check "stopping interrupts the recorder" rec_gone
+kill "$(cat "$TMP/rec.pid")" 2>/dev/null || true
+
+echo "== clipboard: helpers (clip/clip.js), the service with a fake cliphist (tests/fake-cliphist.py)"
+new_home
+mkdir -p "$TMP/clipbin" "$HOME_DIR/.local/state/monolith"
+ln -sf "$ROOT/tests/fake-cliphist.py" "$TMP/clipbin/cliphist"
+export FAKE_CLIPHIST_DB="$TMP/clip-db.json"
+rm -f "$FAKE_CLIPHIST_DB"
+# a 4 x 3 PNG (standard library), then five copies: text, image, link, several lines, colour (ids 1..5)
+python3 - "$TMP/clip.png" <<'PY'
+import struct, sys, zlib
+def chunk(t, d): return struct.pack(">I", len(d)) + t + d + struct.pack(">I", zlib.crc32(t + d) & 0xffffffff)
+raw = b"".join(b"\0" + bytes([200, 30, 30] * 4) for _ in range(3))
+open(sys.argv[1], "wb").write(b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", struct.pack(">IIBBBBB", 4, 3, 8, 2, 0, 0, 0)) + chunk(b"IDAT", zlib.compress(raw)) + chunk(b"IEND", b""))
+PY
+clip_store() { "$TMP/clipbin/cliphist" store; }
+printf 'keep me' | clip_store; clip_store <"$TMP/clip.png"; printf 'https://quickshell.org' | clip_store
+printf 'line one\nline two\n  indented\n' | clip_store; printf '#D71921' | clip_store
+printf '1700000000000\t5\n' >"$HOME_DIR/.local/state/monolith/clip-times"
+run_harness clip PATH="$TMP/clipbin:$PATH" FAKE_CLIPHIST_DB="$FAKE_CLIPHIST_DB"
+check "loads without QML errors" no_qml_errors
+[[ $(result kinds) == image,file,file,file,color,color,link,link,code,code,text,text,code,code ]] && ok "type detection: image, file (binary, uri-list, path), colour, link, code (commands, two signs), text" || ko "type detection [$(result kinds)]"
+[[ $(result colors) == '#aabbcc,#d71921,#80112233,#80ff0000,,' ]] && ok "colours: #rgb, #rrggbb, CSS #rrggbbaa, rgba(); out of range / not hex refused" || ko "colours [$(result colors)]"
+[[ $(result image) == '{"size":"1.5 MiB","fmt":"jpeg","w":1920,"h":1080}' && $(result parse) == '[{"id":"12","preview":"hello"},{"id":"7","preview":"a\tb"}]' ]] && ok "cliphist list and image previews parsed" || ko "cliphist list / image preview [$(result image) $(result parse)]"
+[[ $(result filters) == 'https|note|[[ bi|Hello / note|Hello / https / [[ bi / note / Hello / https' ]] && ok "filters (all, text, links, images, pinned) and search (every word, the type too)" || ko "filters and search [$(result filters)]"
+[[ $(result times) == '{"5":2000}' && $(result ago) == 'now,5min,2h,3d,3sem,' && $(result bytes) == '12 B,1.5 KiB,3 MiB' ]] && ok "times file, age (EN / PT), sizes" || ko "times, age, sizes [$(result times) $(result ago) $(result bytes)]"
+[[ $(result paste) == 'CTRL SHIFT,CTRL SHIFT,CTRL,CTRL SHIFT,CTRL' ]] && ok "paste keys: Ctrl+Shift+V in terminals (known ones and the configured one), Ctrl+V elsewhere" || ko "paste keys [$(result paste)]"
+[[ $(result merge) == 'p:k2:true:9,p:k1:true:5,h:2:false:42' && $(result meta) == '800×240 · PNG · 21 KiB · 2m' && $(result list) == '["foo","bar","baz"]' ]] && ok "pins first and the history without their copies; entry details; ignored-apps list" || ko "merge / meta / list [$(result merge) $(result meta)]"
+[[ $(result available) == true && $(result svcCount) == 5 && $(result svcKinds) == color,text,link,image,text && $(result svcTime) == 1700000000000 ]] && ok "service: cliphist listed newest first, with types and the copy time" || ko "service: listing [$(result svcCount) $(result svcKinds) $(result svcTime)]"
+[[ $(result full) == '"line one\nline two\n  indented\n"' ]] && ok "service: the full text of an entry (lines kept)" || ko "service: full text [$(result full)]"
+clip_thumb() { local f; f=$(result thumb); [[ $f == */monolith-clip/thumbs/2.png ]] && cmp -s "${f%/monolith-clip/*}/kept.png" "$TMP/clip.png"; }
+check "service: an image is decoded into the runtime folder on demand" clip_thumb
+[[ $(result pinned) == 'keep me' && $(result pinFirst) == 'true:keep me' && $(result dupHidden) == 1 ]] && ok "service: a pin goes on top, its copy in the history is not listed twice" || ko "service: pin [$(result pinned) $(result pinFirst) $(result dupHidden)]"
+[[ $(result afterDelete) == '#D71921|line one line two indented|[[ binary data 73 B png 4x3 ]]|keep me' ]] && ok "service: delete removes the entry from cliphist" || ko "service: delete [$(result afterDelete)]"
+[[ $(result afterWipe) == '0:keep me' && $(result afterUnpin) == '0:0' ]] && ok "service: clearing keeps the pins; unpinning removes the pin" || ko "service: wipe / unpin [$(result afterWipe) $(result afterUnpin)]"
+clip_pins_clean() { [[ $(jq -c . "$HOME_DIR/.local/share/monolith/clip-pins/index.json") == '[]' && $(find "$HOME_DIR/.local/share/monolith/clip-pins" -type f | wc -l) == 1 ]]; }
+check "service: no pin file left after unpinning (index.json only)" clip_pins_clean
+unset FAKE_CLIPHIST_DB
+
+echo "== desktop widgets: the model (widgets/model.js) and the migration of saved widgets (services/Widgets.qml)"
+new_home
+# widgets saved by the old version: size 0..2 instead of w / h; one of a type this version does not know
+cat >"$STATE/settings.json" <<'JSON'
+{ "widgets": [
+  { "uid": "u1", "type": "clock", "screen": "x", "workspace": 1, "x": 8, "y": 8, "size": 0 },
+  { "uid": "u2", "type": "clock", "screen": "x", "workspace": 1, "x": 8, "y": 160, "size": 1 },
+  { "uid": "u3", "type": "media", "screen": "x", "workspace": 3, "x": 40, "y": 200, "size": 2, "custom": "x" },
+  { "uid": "u4", "type": "system", "screen": "x", "workspace": 1, "x": 400, "y": 8, "size": 1 },
+  { "uid": "u5", "type": "lyrics", "screen": "x", "workspace": 1, "x": 400, "y": 200 },
+  { "uid": "u9", "type": "gone", "size": 1, "keep": true }
+] }
+JSON
+run_harness widgets
+check "widgets: no QML errors" no_qml_errors
+expect() { [[ $(result "$1") == "$2" ]] && ok "widgets: $3" || ko "widgets: $3 (got '$(result "$1")', want '$2')"; }
+expect presetClock "256x104,320x128,416x168" "the S / M / L presets give the old sizes (clock)"
+expect presetMedia "256x80,320x104,416x136" "the S / M / L presets give the old sizes (media)"
+expect presetLyrics "256x160,320x200,416x264" "the S / M / L presets give the old sizes (lyrics)"
+expect presetK "0.8,1,1.3" "the presets draw the content at the old factors"
+expect presetLayout "normal/normal/normal,normal/normal/normal,normal/normal/normal,normal/normal/normal,normal/normal/normal" "the presets keep the normal layout"
+expect presetFits true "every preset is within its type's limits"
+expect fitMin "200x88" "a free size is kept above the type's minimum"
+expect fitMax "720x320" "a free size is kept below the type's maximum"
+expect fitCircle "300x300" "a circle is 1:1"
+expect fitPill "240x160" "a pill is at least 1.5:1"
+expect keepRatio "400x160" "the preferred ratio is kept"
+expect layouts "compact,normal,expanded" "breakpoints: compact / normal / expanded"
+expect minCompact "clock:compact,system:compact,weather:compact,media:compact,lyrics:compact" "every type is compact at its minimum size"
+expect shapeFallback "rect,pill" "a shape the type does not have falls back to its first"
+expect radius "100,50,16,4" "radius: circle, pill, theme, own"
+expect normalize "416x168,0,12,rect,glass,1,null,false,true,7,true,0,false" "normalize fills defaults, keeps unknown fields, fixes bad values"
+expect nextZ 6 "a new widget goes in front"
+expect migrateOnce 'true,false,256x104,{"uid":"u2","type":"gone","size":1,"keep":true}' "migration runs once and keeps unknown types as they are"
+expect dims "320x128,416x168,480x160,1.5,expanded" "Widgets.dims of a type, a preset and a free size"
+expect sizeOf "0,-1" "a preset size is recognised, a free one is not"
+expect saved "u1:256x104:rect:glass,u2:320x128:rect:glass,u3:416x136:rect:glass,u4:320x128:rect:glass,u5:320x200:rect:glass,u9:-:-:-" "saved widgets migrated at start, same sizes, nothing lost"
+expect savedKept 'x,40,200,3,{"cover":true,"progress":true,"controls":true}' "migration keeps position, workspace and unknown fields, fills options"
+expect savedUnknown '{"keep":true,"size":1,"type":"gone","uid":"u9"}' "a widget of an unknown type is kept untouched"
+expect setSize "720x88" "a free resize is clamped to the type's limits"
+expect setShape "rect,320x128" "a shape the type does not have is refused"
+expect setOption "false,true" "an option changes alone"
+expect resize "256x104,0" "the S preset still works"
+check "widgets: settings.json was written in the new format" jq -e '[.widgets[] | select(.type != "gone") | has("size")] | any | not' "$STATE/settings.json"
+check "widgets: settings.json keeps the unknown type" jq -e '.widgets | map(.uid) | index("u9") != null' "$STATE/settings.json"
+check "widgets: settings.json has the changed size" jq -e '.widgets[0].w == 720 and .widgets[0].h == 88' "$STATE/settings.json"
 
 echo
 printf 'passed: %s   failed: %s\n' "$PASS" "$FAIL"

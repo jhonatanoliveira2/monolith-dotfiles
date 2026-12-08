@@ -28,6 +28,7 @@ The installer does not run `pacman -Sy`. If a package cannot be found, update th
 | `nautilus` | File manager launched by a shortcut |
 | `ttf-jetbrains-mono-nerd` | Desktop typography |
 | `grim`, `slurp`, `wl-clipboard`, `libnotify`, `jq` | Screenshots, area selection, clipboard, notifications and data parsing |
+| `cliphist` | Clipboard history (Super+V): `hypr/scripts/clipboard.sh` stores each copy, the shell lists them |
 | `ffmpeg` | Wallpaper-menu previews |
 | `pipewire`, `pipewire-pulse`, `wireplumber`, `playerctl` | Audio and media controls |
 | `brightnessctl` | Brightness controls |

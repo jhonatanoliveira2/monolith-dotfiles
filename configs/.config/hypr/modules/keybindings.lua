@@ -75,6 +75,8 @@ local function toggleFloat(center)
     }))
 end
 
+-- Screenshot without the shell (the fallback of the capture bindings: the shell's overlay replaces it while
+-- Quickshell runs): slurp + grim, saved in the XDG pictures folder and copied
 local function screenshot(area)
     local capture
     local message
@@ -89,9 +91,8 @@ local function screenshot(area)
         message = "Full screen saved and copied"
     end
 
-    -- the shell shows a toast with a preview; notify-send only when Quickshell is not running
     local command = string.format(
-        [[bash -c 'dir="$HOME/Pictures"; mkdir -p "$dir"; file="$dir/$(date +%%Y-%%m-%%d_%%H-%%M-%%S).png"; if %s "$file" && wl-copy < "$file"; then qs ipc call screenshot notify "$file" 2>/dev/null || notify-send -a Screenshot -i "$file" "Screenshot" "%s"; else notify-send -u critical "Screenshot error" "Unable to capture screenshot"; fi']],
+        [[bash -c 'dir=$(xdg-user-dir PICTURES 2>/dev/null); [ -n "$dir" ] && [ "$dir" != "$HOME" ] || dir="$HOME/Pictures"; mkdir -p "$dir"; file="$dir/$(date +%%Y-%%m-%%d_%%H-%%M-%%S).png"; if %s "$file" && wl-copy < "$file"; then notify-send -a Screenshot -i "$file" "Screenshot" "%s"; else notify-send -u critical "Screenshot error" "Unable to capture screenshot"; fi']],
         capture,
         message
     )
@@ -110,10 +111,13 @@ bind("session.lock", hl.dsp.exec_cmd(programs.lockScreen))
 local function shellRunning()
     return #hl.get_layers({ namespace = "qs-bar" }) > 0
 end
+-- fallback: a command, or a function run instead
 local function shellOr(shortcut, fallback)
     return function()
         if shellRunning() then
             hl.dispatch(hl.dsp.global("quickshell:" .. shortcut))
+        elseif type(fallback) == "function" then
+            fallback()
         else
             hl.dispatch(hl.dsp.exec_cmd(fallback))
         end
@@ -123,17 +127,21 @@ end
 -- Launcher
 bind("shell.launcher", shellOr("launcher", "pgrep -x rofi >/dev/null && pkill -x rofi || " .. menu))
 
--- Screenshots
-bind("capture.screen", function()
+-- Screenshots and recording: the shell's capture overlay (mode chips, timer, loupe, editor; record again stops),
+-- grim + slurp and toggle-gsr.sh without the shell
+bind("capture.screen", shellOr("captureScreen", function()
     screenshot(false)
-end)
+end))
 
-bind("capture.area", function()
+bind("capture.area", shellOr("captureArea", function()
     screenshot(true)
-end)
+end))
 
--- Screen recording
-bind("capture.record", hl.dsp.exec_cmd("~/.config/hypr/scripts/toggle-gsr.sh"))
+bind("capture.record", shellOr("captureRecord", "~/.config/hypr/scripts/toggle-gsr.sh"))
+
+-- Clipboard history: the shell's overlay (search, filters, pins, paste); cliphist in rofi without the shell
+bind("clip.history", shellOr("clipboard",
+    "pgrep -x rofi >/dev/null && pkill -x rofi || { cliphist list | rofi -dmenu -i -p clipboard | cliphist decode | wl-copy; }"))
 
 -- Wallpaper picker
 bind("shell.wallpaper", shellOr("wallpaper", "~/.local/bin/wallpaper-menu &"))

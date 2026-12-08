@@ -26,7 +26,8 @@ Singleton {
     readonly property string terminal: String(Settings.launcherTerminal || "").trim() || "ghostty"
 
     // Commands used by the settings menu
-    property var lockCommand: ["hyprlock"]
+    // the MONOLITH lock screen (lock.qml) through its launcher, which falls back to hyprlock (hypr/scripts/lock.sh)
+    property var lockCommand: [Quickshell.env("HOME") + "/.config/hypr/scripts/lock.sh"]
     // by full path: the session PATH Quickshell inherits from Hyprland usually lacks ~/.local/bin
     readonly property string wallpaperMenu: Quickshell.env("HOME") + "/.local/bin/wallpaper-menu"
     property var wallpaperCommand: [wallpaperMenu]

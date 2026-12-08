@@ -119,6 +119,7 @@ Singleton {
             "shell.notifications": pair("Central de notificações", "Notification center"), "shell.media": pair("Menu de mídia", "Media menu"),
             "shell.settings": pair("Configurações", "Settings"), "shell.session": pair("Menu rápido / sessão", "Quick menu / session"),
             "shell.widgets": pair("Widgets (organizar)", "Widgets (arrange)"),
+            "clip.history": pair("Histórico da área de transferência", "Clipboard history"),
             "capture.screen": pair("Capturar o monitor", "Capture the monitor"), "capture.area": pair("Capturar uma área", "Capture an area"),
             "capture.record": pair("Gravar a tela (liga / desliga)", "Record the screen (on / off)"),
             "session.lock": pair("Bloquear a tela", "Lock the screen"), "session.exit": pair("Encerrar a sessão", "End the session"),
@@ -152,7 +153,7 @@ Singleton {
     }
     function catOf(id) {
         const p = id.split(".")[0]
-        return ({ app: "apps", shell: "shell", capture: "capture", session: "session", win: "windows", focus: "focus", move: "focus",
+        return ({ app: "apps", shell: "shell", clip: "shell", capture: "capture", session: "session", win: "windows", focus: "focus", move: "focus",
                   swap: "focus", resize: "focus", ws: "workspaces", zoom: "zoom", hw: "hardware" })[p] || "apps"
     }
     function label(id) { return labels[id] ? labels[id][Config.language === "en" ? 1 : 0] : id }

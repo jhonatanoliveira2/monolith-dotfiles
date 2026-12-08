@@ -92,7 +92,7 @@ Singleton {
     }
 
     // ── hyprlock ──
-    function syncLock() { lockSync.restart() }
+    function syncLock() { if (!Settings.readOnly) lockSync.restart() }     // (the lock screen process only reads)
     onNameChanged: syncLock()
     onAvatarChanged: syncLock()
     Connections {

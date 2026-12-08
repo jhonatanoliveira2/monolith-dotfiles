@@ -60,7 +60,27 @@ Singleton {
     property alias profileAvatar: adapter.profileAvatar
     property alias profileInMenu: adapter.profileInMenu
     property alias profileOnLock: adapter.profileOnLock
+    property alias lockScreen: adapter.lockScreen          // "monolith" (lock.qml) | "hyprlock" (read by hypr/scripts/lock.sh)
     property alias profileAsLogo: adapter.profileAsLogo
+    // screenshots and recordings (services/Capture.qml, Settings > Capture); "" folders = the XDG pictures / videos folder
+    property alias captureDir: adapter.captureDir
+    property alias captureName: adapter.captureName
+    property alias captureCopy: adapter.captureCopy
+    property alias captureSound: adapter.captureSound
+    property alias captureFreeze: adapter.captureFreeze
+    property alias captureCard: adapter.captureCard
+    property alias recordDir: adapter.recordDir
+    property alias recordAudio: adapter.recordAudio
+    property alias recordFps: adapter.recordFps
+    property alias recordQuality: adapter.recordQuality
+    property alias recordCursor: adapter.recordCursor
+    property alias recordCodec: adapter.recordCodec
+    // clipboard history (services/Clipboard.qml, hypr/scripts/clipboard.sh reads the clip* keys too; Settings > Clipboard)
+    property alias clipHistory: adapter.clipHistory
+    property alias clipMax: adapter.clipMax
+    property alias clipPaste: adapter.clipPaste
+    property alias clipSensitive: adapter.clipSensitive
+    property alias clipIgnore: adapter.clipIgnore
     property alias barPosition: adapter.barPosition
     property alias barModules: adapter.barModules
     property alias barGapStart: adapter.barGapStart
@@ -137,6 +157,9 @@ Singleton {
     readonly property string dir: (Quickshell.env("XDG_STATE_HOME") || (Quickshell.env("HOME") + "/.local/state")) + "/quickshell-monolith"
     property bool ready: false
     property bool loaded: false          // true once settings.json was read (or created)
+    // The lock screen (lock.qml, a process of its own) reads the preferences but never writes them: the shell's
+    // process owns settings.json, and two writers would undo each other's changes. Set by hypr/scripts/lock.sh.
+    readonly property bool readOnly: Quickshell.env("MONOLITH_SETTINGS_READONLY") === "1"
     signal loadedOnce()
 
     function markLoaded() { if (!loaded) { loaded = true; loadedOnce() } }
@@ -170,6 +193,7 @@ Singleton {
         } catch (e) { return String(e) }
     }
     function quarantine(why) {
+        if (readOnly) { loadError = why; writeBlocked = true; return }
         if (backupProc.running) return
         loadError = why
         writeBlocked = true
@@ -196,7 +220,7 @@ Singleton {
             writeSoon.restart()          // defaults + whatever was changed meanwhile
         }
     }
-    Timer { id: writeSoon; interval: 80; onTriggered: { if (root.writeBlocked) return; root.lastWrite = Date.now(); file.writeAdapter() } }
+    Timer { id: writeSoon; interval: 80; onTriggered: { if (root.writeBlocked || root.readOnly) return; root.lastWrite = Date.now(); file.writeAdapter() } }
     FileView {
         id: file
         path: root.ready ? root.dir + "/settings.json" : ""
@@ -205,14 +229,14 @@ Singleton {
         onLoaded: {
             const t = text()
             const why = root.jsonProblem(t)
-            if (String(t).trim() === "") writeAdapter()          // nothing to lose: the defaults go in
+            if (String(t).trim() === "") { if (!root.readOnly) writeAdapter() }   // nothing to lose: the defaults go in
             else if (why) root.quarantine(why)
             else if (!backupProc.running) { root.loadError = ""; root.writeBlocked = false }
             root.markLoaded()
         }
         onAdapterUpdated: if (!root.writeBlocked) writeSoon.restart()
         onLoadFailed: error => {
-            if (error === FileViewError.FileNotFound) writeAdapter()
+            if (error === FileViewError.FileNotFound) { if (!root.readOnly) writeAdapter() }
             else {
                 // exists but cannot be read (permissions, I/O): writing over it would lose it
                 root.loadError = FileViewError.toString(error)
@@ -278,7 +302,25 @@ Singleton {
             property string profileAvatar: ""      // copy kept in the state dir
             property bool profileInMenu: true
             property bool profileOnLock: true
+            property string lockScreen: "monolith"
             property bool profileAsLogo: false
+            property string captureDir: ""                    // "" = XDG pictures folder
+            property string captureName: "%Y-%m-%d_%H-%M-%S"  // capture/shot.js fileName()
+            property bool captureCopy: true
+            property bool captureSound: false
+            property bool captureFreeze: true
+            property int captureCard: 5                       // seconds the preview card stays
+            property string recordDir: ""                     // "" = XDG videos folder
+            property string recordAudio: "output"             // none | output | mic | both
+            property int recordFps: 60
+            property string recordQuality: "ultra"            // medium | high | very_high | ultra
+            property bool recordCursor: true
+            property string recordCodec: "hevc"               // auto | h264 | hevc | av1
+            property bool clipHistory: true                   // false: copies are not stored (pause)
+            property int clipMax: 500                         // cliphist -max-items (pins are kept apart)
+            property bool clipPaste: true                     // Enter pastes into the window (Hyprland send_shortcut)
+            property bool clipSensitive: true                 // skip password-manager copies (x-kde-passwordManagerHint)
+            property string clipIgnore: "org.keepassxc.KeePassXC,Bitwarden,1Password"   // window classes never stored
             // bar: edge of the screen and the modules of each zone (services/BarLayout.qml)
             property string barPosition: "top"     // top | bottom | left | right
             property var barModules: null          // { start: [ids], center: [ids], end: [ids] } — null = defaults

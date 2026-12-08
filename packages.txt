@@ -50,7 +50,8 @@ ttf-jetbrains-mono-nerd     # Quickshell and Rofi themes: "JetBrainsMono Nerd Fo
 # --- screenshots / clipboard / notifications ---
 grim                        # screenshot bindings (SUPER+Delete)
 slurp                       # area screenshot (SUPER+SHIFT+Delete)
-wl-clipboard                # wl-copy after screenshots
+wl-clipboard                # wl-copy after screenshots; wl-paste watches the clipboard for the history
+cliphist                    # clipboard history (Super+V; hypr/scripts/clipboard.sh, started by autostart.lua)
 libnotify                   # notify-send in bindings
 jq                          # screen recorder binding and wallpaper-menu parse hyprctl JSON
 ffmpeg                      # wallpaper-menu: previews of images and videos

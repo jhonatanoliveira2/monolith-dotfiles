@@ -21,7 +21,7 @@ Item {
     property bool hasCava: false
     property bool cavaFailed: false
     readonly property bool useCava: hasCava && !cavaFailed
-    Component.onCompleted: Jobs.run("spectrum", ["sh", "-c", "command -v cava"], { timeout: 5000 }, ok => { sp.hasCava = ok; sp.checked = true })
+    Component.onCompleted: Jobs.run("spectrum", ["sh", "-c", "command -v cava"], { timeout: 5000 }, ok => { if (!sp) return; sp.hasCava = ok; sp.checked = true })   // sp: gone if destroyed meanwhile
     onActiveChanged: if (!active) values = []
 
     // ── cava ──

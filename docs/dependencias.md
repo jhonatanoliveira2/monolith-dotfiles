@@ -28,6 +28,7 @@ O instalador não executa `pacman -Sy`. Se um pacote não for encontrado, atuali
 | `nautilus` | Gerenciador de arquivos associado a atalho |
 | `ttf-jetbrains-mono-nerd` | Tipografia do desktop |
 | `grim`, `slurp`, `wl-clipboard`, `libnotify`, `jq` | Capturas de tela, área de seleção, cópia, notificações e leitura de dados |
+| `cliphist` | Histórico da área de transferência (Super+V): `hypr/scripts/clipboard.sh` guarda cada cópia, o shell lista |
 | `ffmpeg` | Pré-visualizações do menu de wallpapers |
 | `pipewire`, `pipewire-pulse`, `wireplumber`, `playerctl` | Áudio e controles de mídia |
 | `brightnessctl` | Controle de brilho |

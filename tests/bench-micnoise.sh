@@ -36,7 +36,7 @@ h=$TMP/harness
 mkdir -p "$h/shell" "$h/run" "$h/state/quickshell-monolith"; chmod 700 "$h/run"
 [ -n "${MICNOISE_PARAMS:-}" ] && printf '{ "micNoiseParams": %s }\n' "$MICNOISE_PARAMS" >"$h/state/quickshell-monolith/settings.json"
 cp "$ROOT/tests/qml/services.qml" "$h/shell/shell.qml"
-for d in core services components scripts; do ln -s "$SHELL_DIR/$d" "$h/shell/$d"; done
+for d in core services components scripts dash lock capture clip widgets; do ln -s "$SHELL_DIR/$d" "$h/shell/$d"; done   # services import clip/ and widgets/
 # the real HOME (plugins in ~/.local/lib/ladspa, ~/.lv2), a throwaway state dir (settings.json)
 env -i PATH="$PATH" HOME="$HOME" USER="${USER:-}" XDG_RUNTIME_DIR="$h/run" XDG_STATE_HOME="$h/state" LANG=C.UTF-8 QT_QPA_PLATFORM=offscreen \
     DBUS_SYSTEM_BUS_ADDRESS=unix:path=/nonexistent MONOLITH_NO_FX=1 MONOLITH_TEST=micfxconf MONOLITH_TEST_SOURCE=monolith_bench_src \

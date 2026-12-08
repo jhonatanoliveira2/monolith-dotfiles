@@ -95,35 +95,68 @@ Singleton {
             onStreamFinished: {
                 root.loading = false
                 if (text.trim() === "") return          // the request failed: onExited reports it
-                try {
-                    const lines = text.trim().split("\n")
-                    const loc = lines[0].split("\t"), j = JSON.parse(lines[1]), a = JSON.parse(lines[2] || "{}")
-                    root.place = loc[0]; root.lat = loc[1]; root.lon = loc[2]
-                    const c = j.current, d = j.daily, h = j.hourly
-                    root.temp = Math.round(c.temperature_2m); root.feels = Math.round(c.apparent_temperature)
-                    root.humidity = c.relative_humidity_2m; root.code = c.weather_code; root.isDay = c.is_day === 1
-                    root.wind = Math.round(c.wind_speed_10m); root.windDir = c.wind_direction_10m; root.gusts = Math.round(c.wind_gusts_10m)
-                    root.pressure = Math.round(c.pressure_msl); root.uv = c.uv_index || 0; root.precip = c.precipitation || 0
-                    root.tmin = Math.round(d.temperature_2m_min[0]); root.tmax = Math.round(d.temperature_2m_max[0])
-                    root.rainProb = d.precipitation_probability_max[0] || 0; root.rainSum = d.precipitation_sum[0] || 0
-                    root.uvMax = d.uv_index_max[0] || 0
-                    root.sunrise = root.hm(d.sunrise[0]); root.sunset = root.hm(d.sunset[0])
-                    root.hourly = h.time.map((t, i) => ({ hour: t.slice(11, 13), temp: Math.round(h.temperature_2m[i]), code: h.weather_code[i],
-                                                           prob: h.precipitation_probability[i] || 0, day: h.is_day[i] === 1 }))
-                    root.daily = d.time.map((t, i) => ({ date: t, code: d.weather_code[i], min: Math.round(d.temperature_2m_min[i]),
-                                                          max: Math.round(d.temperature_2m_max[i]), prob: d.precipitation_probability_max[i] || 0,
-                                                          sum: d.precipitation_sum[i] || 0 }))
-                    const q = a.current || {}
-                    root.aqi = q.us_aqi !== undefined && q.us_aqi !== null ? q.us_aqi : -1
-                    root.pm25 = q.pm2_5 || 0; root.pm10 = q.pm10 || 0
-                    root.ok = true; root.error = ""; root.fetchedAt = Date.now()
-                    console.log("[weather]", root.place, root.temp + "°C", root.desc)
-                } catch (e) {
-                    root.error = "parse"
-                    console.warn("[weather] bad response:", String(e))
-                }
+                const at = Date.now()
+                if (root.parse(text, at)) root.saveCache(text, at)
             }
         }
         onExited: code => { if (code !== 0) { root.loading = false; root.error = "net"; console.warn("[weather] fetch failed with exit code", code) } }
     }
+
+    // weather.sh's three lines -> the properties; false when the text is not a usable answer
+    function parse(text, at) {
+        try {
+            const lines = text.trim().split("\n")
+            const loc = lines[0].split("\t"), j = JSON.parse(lines[1]), a = JSON.parse(lines[2] || "{}")
+            root.place = loc[0]; root.lat = loc[1]; root.lon = loc[2]
+            const c = j.current, d = j.daily, h = j.hourly
+            root.temp = Math.round(c.temperature_2m); root.feels = Math.round(c.apparent_temperature)
+            root.humidity = c.relative_humidity_2m; root.code = c.weather_code; root.isDay = c.is_day === 1
+            root.wind = Math.round(c.wind_speed_10m); root.windDir = c.wind_direction_10m; root.gusts = Math.round(c.wind_gusts_10m)
+            root.pressure = Math.round(c.pressure_msl); root.uv = c.uv_index || 0; root.precip = c.precipitation || 0
+            root.tmin = Math.round(d.temperature_2m_min[0]); root.tmax = Math.round(d.temperature_2m_max[0])
+            root.rainProb = d.precipitation_probability_max[0] || 0; root.rainSum = d.precipitation_sum[0] || 0
+            root.uvMax = d.uv_index_max[0] || 0
+            root.sunrise = root.hm(d.sunrise[0]); root.sunset = root.hm(d.sunset[0])
+            root.hourly = h.time.map((t, i) => ({ hour: t.slice(11, 13), temp: Math.round(h.temperature_2m[i]), code: h.weather_code[i],
+                                                   prob: h.precipitation_probability[i] || 0, day: h.is_day[i] === 1 }))
+            root.daily = d.time.map((t, i) => ({ date: t, code: d.weather_code[i], min: Math.round(d.temperature_2m_min[i]),
+                                                  max: Math.round(d.temperature_2m_max[i]), prob: d.precipitation_probability_max[i] || 0,
+                                                  sum: d.precipitation_sum[i] || 0 }))
+            const q = a.current || {}
+            root.aqi = q.us_aqi !== undefined && q.us_aqi !== null ? q.us_aqi : -1
+            root.pm25 = q.pm2_5 || 0; root.pm10 = q.pm10 || 0
+            root.ok = true; root.error = ""; root.fetchedAt = at
+            console.log("[weather]", root.place, root.temp + "°C", root.desc)
+            return true
+        } catch (e) {
+            root.error = "parse"
+            console.warn("[weather] bad response:", String(e))
+            return false
+        }
+    }
+
+    // ── disk cache ──
+    // The last answer is kept in ~/.cache/monolith/weather.txt ("<ms>\t<place setting>" + weather.sh's lines):
+    // a restarted shell shows it at once (and asks again only after the usual 20 minutes), and the lock screen
+    // (lock.qml, which never asks the network) shows it as it is. A cache made for another place is ignored.
+    readonly property string cacheFile: (Quickshell.env("XDG_CACHE_HOME") || (Quickshell.env("HOME") + "/.cache")) + "/monolith/weather.txt"
+    readonly property string placeKey: Settings.weatherLocation.trim() + "|" + (Settings.weatherByIp ? "ip" : "")
+    function saveCache(text, at) {
+        if (Settings.readOnly) return
+        cacheView.setText(at + "\t" + placeKey + "\n" + text.trim() + "\n")
+    }
+    FileView {
+        id: cacheView
+        path: Settings.loaded ? root.cacheFile : ""
+        printErrors: false
+        atomicWrites: true
+        onLoaded: {
+            if (root.ok) return                 // a fresher answer already arrived
+            const t = text(), nl = t.indexOf("\n")
+            const head = t.slice(0, nl).split("\t")
+            if (nl < 0 || head[1] !== root.placeKey) return
+            if (root.parse(t.slice(nl + 1), Number(head[0]) || 0)) console.log("[weather] cached answer from", new Date(root.fetchedAt).toLocaleString())
+        }
+    }
+    Process { running: !Settings.readOnly; command: ["mkdir", "-p", root.cacheFile.replace(/\/[^/]*$/, "")] }
 }

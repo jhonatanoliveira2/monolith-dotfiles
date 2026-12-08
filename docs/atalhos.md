@@ -12,8 +12,9 @@
 | `SUPER + X` | Gerenciador de Arquivos | Abre o gerenciador de arquivos (`programs.fileManager`) |
 | `SUPER + C` | Code | Abre o VS Code / Cursor |
 | `SUPER + TAB` | Navegador | Abre o Zen Browser |
-| `SUPER + Z` | Bloquear | Bloqueia a sessão com `hyprlock` |
+| `SUPER + Z` | Bloquear | Bloqueia a sessão: a tela de bloqueio do MONOLITH, com o hyprlock como reserva (`hypr/scripts/lock.sh`) |
 | `SUPER + A` | Lançador de Apps | Alterna o Rofi (`~/.config/hypr/rofi/launcher.sh`) |
+| `SUPER + V` | Histórico da Área de Transferência | Abre o histórico da área de transferência do shell: busca, filtros, fixados; `Enter` cola (ver [Histórico da área de transferência](configuracao.md#histórico-da-área-de-transferência)). Sem o shell: cliphist no rofi |
 | `SUPER + D` | Menu de Wallpaper | Abre o seletor de wallpapers (`~/.local/bin/wallpaper-menu`) |
 | `SUPER + SHIFT + X` | Sair da Sessão | Executa `hyprshutdown` se disponível, senão sai do Hyprland |
 | `SUPER + N` | Notificações | Abre a central de notificações |
@@ -57,9 +58,9 @@
 
 | Atalho | Ação | Descrição |
 |---|---|---|
-| `SUPER + Delete` | Screenshot (Tela Cheia) | Captura o monitor em foco, salva em `~/Pictures` e copia para a área de transferência |
-| `SUPER + SHIFT + Delete` | Screenshot (Área) | Captura a área selecionada com `slurp` + `grim`, salva e copia para a área de transferência |
-| `SUPER + R` | Gravação de Tela | Alterna o GPU Screen Recorder (`toggle-gsr.sh`) salva em `~/Videos` |
+| `SUPER + Delete` | Screenshot (Monitor) | Abre o overlay de captura no modo tela (clique ou `Enter` captura); salvo na pasta de imagens e copiado. Sem o shell: `grim` do monitor em foco |
+| `SUPER + SHIFT + Delete` | Screenshot (Área) | Abre o overlay de captura no modo região: modos, timer, lupa, editor (ver [Captura e gravação de tela](configuracao.md#captura-e-gravação-de-tela)). Sem o shell: `slurp` + `grim` |
+| `SUPER + R` | Gravação de Tela | Abre o overlay no modo gravar (região ou monitor); de novo para (também o ponto vermelho na barra). Sem o shell: `toggle-gsr.sh`; salvo na pasta de vídeos |
 | `SUPER + Scroll Down` | Zoom Out | Diminui o fator de zoom do cursor (mínimo 1.0) |
 | `SUPER + Scroll Up` | Zoom In | Aumenta o fator de zoom do cursor (máximo 1.5) |
 | `SUPER + Numpad -` | Zoom Out | Diminui o zoom do cursor em 0.3 |

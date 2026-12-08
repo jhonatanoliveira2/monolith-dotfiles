@@ -24,7 +24,7 @@ Item {
     Component.onCompleted: {
         Media.consumers++; Lyrics.consumers++; Media.sync()
         shown = Lyrics.lines; swap.key = Lyrics.key
-        pos = read(); settle.restart(); Qt.callLater(() => follow(false))
+        pos = read(); settle.restart(); followSoon.restart()
     }
     Component.onDestruction: { Media.consumers--; Lyrics.consumers-- }
 
@@ -34,7 +34,7 @@ Item {
         const p = read(), jump = Math.abs(p - pos) > 1.5
         pos = p
         // a jump (seek, track change, reopening): straight to the right verse, even after a manual scroll
-        if (jump) { hold.stop(); settle.restart(); Qt.callLater(() => follow(false)) }
+        if (jump) { hold.stop(); settle.restart(); followSoon.restart() }
     }
     FrameAnimation {
         property real acc: 0
@@ -62,6 +62,9 @@ Item {
     onLineChanged: follow(true)
     NumberAnimation { id: scroll; target: lv; property: "contentY"; duration: Theme.dur(800); easing.type: Easing.OutCubic }
     Timer { id: hold; interval: 3500; onTriggered: kl.follow(true) }
+    // the next follow(false), after the current event: a child timer dies with the widget (Qt.callLater would still
+    // call into a widget being destroyed, e.g. when the desktop widgets are rebuilt)
+    Timer { id: followSoon; interval: 0; onTriggered: kl.follow(false) }
     // right after (re)opening or a swap the delegates are still being laid out: re-centre as their sizes settle
     Timer { id: settle; interval: 900 }
     function follow(animate) {
@@ -88,7 +91,7 @@ Item {
             NumberAnimation { target: lv; property: "opacity"; to: 0; duration: Theme.dur(280); easing.type: Easing.InCubic }
             NumberAnimation { target: lv; property: "slide"; to: -20; duration: Theme.dur(280); easing.type: Easing.InCubic }
         }
-        ScriptAction { script: { swap.key = Lyrics.key; kl.shown = Lyrics.lines; lv.slide = 24; hold.stop(); settle.restart(); Qt.callLater(() => kl.follow(false)) } }
+        ScriptAction { script: { swap.key = Lyrics.key; kl.shown = Lyrics.lines; lv.slide = 24; hold.stop(); settle.restart(); followSoon.restart() } }
         ParallelAnimation {
             NumberAnimation { target: lv; property: "opacity"; to: 1; duration: Theme.dur(450); easing.type: Easing.OutCubic }
             NumberAnimation { target: lv; property: "slide"; to: 0; duration: Theme.dur(560); easing.type: Easing.OutCubic }
@@ -140,7 +143,7 @@ Item {
         transform: Translate { y: lv.slide }
         // scrolling by hand pauses the follow for a moment
         onMovementStarted: hold.restart()
-        onContentHeightChanged: if (settle.running) Qt.callLater(() => kl.follow(false))
+        onContentHeightChanged: if (settle.running) followSoon.restart()
         delegate: Item {
             id: row
             required property var modelData

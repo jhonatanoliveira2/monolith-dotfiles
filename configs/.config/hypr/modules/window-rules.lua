@@ -61,9 +61,18 @@ hl.layer_rule({
     ignore_alpha = 0.2,
 })
 
+-- The capture overlay, its card and the editor (namespace qs-capture): no blur (the overlay shows the frozen
+-- frame, the card's window covers the screen) and no open / close animation (the overlay must be gone at once
+-- before a timed capture or a recording starts).
+hl.layer_rule({
+    name = "qs-capture",
+    match = { namespace = "^qs-capture$" },
+    no_anim = true,
+})
+
 hl.layer_rule({
     name = "qs-popups",
-    match = { namespace = "^qs-(menu|toasts|osd|launcher|wallpaper)$" },
+    match = { namespace = "^qs-(menu|toasts|osd|launcher|wallpaper|clipboard)$" },
     blur = blur,
     ignore_alpha = 0.3,
     no_anim = true,

@@ -56,6 +56,7 @@ EXPECTED_FILES=(
     ".config/quickshell/shell.qml|Quickshell entry point (bar, menus, notifications)"
     ".config/hypr/scripts/password-cursor.sh|used by hypr/hyprlock.conf (cursor label)"
     ".config/hypr/scripts/now-playing.sh|used by hypr/hyprlock.conf (media label)"
+    ".config/hypr/scripts/clipboard.sh|clipboard history watchers (hypr/modules/autostart.lua)"
     ".local/bin/wallpaper-menu|used by the SUPER+D binding"
     ".local/bin/monolith-theme|palette generator of Settings > Themes (wpgtk)"
     ".local/bin/monolith-vscode|VS Code setup (Vibrancy Continued) run by the installer and the shell"

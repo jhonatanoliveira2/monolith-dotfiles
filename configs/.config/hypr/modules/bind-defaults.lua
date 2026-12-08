@@ -17,6 +17,7 @@ return {
     ["shell.settings"] = "SUPER + comma",
     ["shell.session"] = "SUPER + Escape",
     ["shell.widgets"] = "SUPER + B",
+    ["clip.history"] = "SUPER + V",
 
     -- capture
     ["capture.screen"] = "SUPER + Delete",

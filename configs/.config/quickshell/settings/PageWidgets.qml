@@ -38,7 +38,7 @@ Column {
                 anchors { left: parent.left; right: sizes.left; rightMargin: 6 }
                 icon: Theme.g(parent.t.glyph)
                 title: Widgets.name(parent.t)
-                subtitle: modelData.screen + "  ·  " + modelData.x + ", " + modelData.y + "  ·  " + Widgets.sizeName(Widgets.sizeOf(modelData))
+                subtitle: modelData.screen + "  ·  " + modelData.x + ", " + modelData.y + "  ·  " + (Widgets.sizeOf(modelData) >= 0 ? Widgets.sizeName(Widgets.sizeOf(modelData)) : Widgets.dims(modelData).w + " × " + Widgets.dims(modelData).h)
             }
             // size: small / medium / large
             Row {

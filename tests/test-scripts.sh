@@ -173,6 +173,152 @@ else
     echo "  skip  ffmpeg or python3 numpy / pillow missing"
 fi
 
+echo "== hypr/scripts/lock.sh (MONOLITH lock screen, hyprlock as fallback)"
+if command -v flock >/dev/null 2>&1; then
+    L="$ROOT/configs/.config/hypr/scripts/lock.sh"
+    LB="$TMP/lockbin"; mkdir -p "$LB"
+    # fakes: every call is logged in $LOCKLOG; the fake quickshell does what $FAKE_QS says
+    cat >"$LB/quickshell" <<'SH'
+#!/usr/bin/env bash
+echo "quickshell $* PAM=$MONOLITH_LOCK_PAM PRIMARY=$MONOLITH_LOCK_PRIMARY RO=$MONOLITH_SETTINGS_READONLY SHOTS=$(ls "$XDG_RUNTIME_DIR/monolith-lock" | grep -c '\.ppm$')" >>"$LOCKLOG"
+case $FAKE_QS in
+    lock)  : >"$XDG_RUNTIME_DIR/monolith-lock/secure"; sleep 0.2; exit 0 ;;
+    crash) : >"$XDG_RUNTIME_DIR/monolith-lock/secure"; exit 3 ;;
+    hang)  sleep 30 ;;
+esac
+SH
+    printf '#!/bin/sh\necho hyprlock >>"$LOCKLOG"\n' >"$LB/hyprlock"
+    printf '#!/bin/sh\nexit 1\n' >"$LB/pidof"
+    cat >"$LB/hyprctl" <<'SH'
+#!/bin/sh
+case "$*" in
+    "getoption cursor:default_monitor -j") echo "{\"option\": \"cursor:default_monitor\", \"str\": \"${FAKE_PRIMARY:-[[EMPTY]]}\", \"set\": true}" ;;
+    "monitors -j") echo '[{"name":"DP-1","focused":false},{"name":"HDMI-A-1","focused":true}]' ;;
+esac
+SH
+    printf '#!/bin/sh\nfor a; do out=$a; done\n: >"$out"\n' >"$LB/grim"
+    chmod +x "$LB"/*
+    lockrun() {
+        local h="$TMP/lockhome-$RANDOM"
+        mkdir -p "$h/run" "$h/.config/quickshell" "$h/.local/state/quickshell-monolith"; chmod 700 "$h/run"
+        : >"$h/.config/quickshell/lock.qml"
+        LOCKHOME=$h LOCKLOG="$h/log"; : >"$LOCKLOG"
+        [[ -n ${SETTINGS_JSON:-} ]] && printf '%s\n' "$SETTINGS_JSON" >"$h/.local/state/quickshell-monolith/settings.json"
+        [[ ${NO_QML:-} == 1 ]] && rm -f "$h/.config/quickshell/lock.qml"
+        env -i PATH="$LB:$PATH" HOME="$h" XDG_RUNTIME_DIR="$h/run" LOCKLOG="$LOCKLOG" FAKE_QS="${FAKE_QS:-lock}" FAKE_PRIMARY="${FAKE_PRIMARY:-}" \
+            timeout 20 bash "$L" 2>/dev/null
+    }
+    FAKE_QS=lock FAKE_PRIMARY=DP-1 lockrun
+    check "locks with lock.qml (read-only settings, PAM service chosen)" grep -q "^quickshell -p $LOCKHOME/.config/quickshell/lock.qml PAM=\(hyprlock\|login\) PRIMARY=DP-1 RO=1" "$LOCKLOG"
+    check "every monitor is captured before locking" grep -q "SHOTS=2" "$LOCKLOG"
+    check "... and the captures are gone after the unlock" bash -c "! compgen -G '$LOCKHOME/run/monolith-lock/*.ppm'"
+    check "a clean unlock does not start hyprlock" bash -c "! grep -qx hyprlock '$LOCKLOG'"
+    FAKE_QS=lock FAKE_PRIMARY="" lockrun
+    check "no main monitor set: the focused one" grep -q "PRIMARY=HDMI-A-1" "$LOCKLOG"
+    FAKE_QS=crash lockrun
+    check "lock.qml dies while locked: hyprlock takes over" grep -qx hyprlock "$LOCKLOG"
+    SETTINGS_JSON='{ "lockScreen": "hyprlock" }' lockrun
+    is "Settings > Lock screen = hyprlock: hyprlock only" "$(cat "$LOCKLOG")" "hyprlock"
+    SETTINGS_JSON='[1,' lockrun
+    check "unreadable settings.json: still the MONOLITH lock" grep -q "^quickshell" "$LOCKLOG"
+    NO_QML=1 lockrun
+    is "no lock.qml: hyprlock" "$(cat "$LOCKLOG")" "hyprlock"
+    t0=$SECONDS; FAKE_QS=hang lockrun
+    check "lock.qml never locks: hyprlock after the 5 s watchdog" grep -qx hyprlock "$LOCKLOG"
+    (( SECONDS - t0 < 12 )) && ok "... without waiting for the hung process" || ko "... without waiting for the hung process"
+    h="$TMP/lockhome-busy"; mkdir -p "$h/run/monolith-lock"; chmod 700 "$h/run"; : >"$h/log"
+    ( exec 8>"$h/run/monolith-lock/flock"; flock 8; sleep 2 ) &
+    sleep 0.3
+    env -i PATH="$LB:$PATH" HOME="$h" XDG_RUNTIME_DIR="$h/run" LOCKLOG="$h/log" FAKE_QS=lock timeout 10 bash "$L" 2>/dev/null
+    is "a second lock while one is running does nothing" "$(cat "$h/log")" ""
+    wait
+else
+    echo "  skip: flock is needed"
+fi
+
+echo "== hypr/scripts/toggle-gsr.sh (recording without the shell; same pid file as the shell's recorder)"
+G="$ROOT/configs/.config/hypr/scripts/toggle-gsr.sh"
+GB="$TMP/gsrbin"; mkdir -p "$GB"
+# fakes: the recorder logs its options and waits for SIGINT; the pointer is on the second monitor
+cat >"$GB/gpu-screen-recorder" <<'SH'
+#!/usr/bin/env python3
+import signal, sys, time, os
+open(os.environ["GSRLOG"], "a").write(" ".join(sys.argv[1:]) + "\n")
+signal.signal(signal.SIGINT, lambda *a: sys.exit(0))
+time.sleep(30)
+SH
+cat >"$GB/hyprctl" <<'SH'
+#!/bin/sh
+case "$*" in
+    "-j cursorpos") echo '{"x": 2500, "y": 300}' ;;
+    "-j monitors") echo '[{"name":"DP-1","x":0,"y":0,"width":1920,"height":1080},{"name":"HDMI-A-1","x":1920,"y":0,"width":1920,"height":1080}]' ;;
+esac
+SH
+printf '#!/bin/sh\necho "$HOME/Vids"\n' >"$GB/xdg-user-dir"
+printf '#!/bin/sh\n:\n' >"$GB/notify-send"
+chmod +x "$GB"/*
+gh="$TMP/gsrhome"; mkdir -p "$gh/run"; chmod 700 "$gh/run"
+grun() { env -i PATH="$GB:$PATH" HOME="$gh" XDG_RUNTIME_DIR="$gh/run" GSRLOG="$gh/log" timeout 10 bash "$G" >/dev/null 2>&1; }
+grun
+check "starts recording the monitor under the pointer" grep -q "^-w HDMI-A-1 " "$gh/log"
+check "... into the XDG videos folder" grep -q " -o $gh/Vids/.*\.mp4$" "$gh/log"
+check "pid file and info (start, file) for the shell" bash -c "kill -0 \$(cat '$gh/run/monolith-gsr.pid') && grep -qE '^[0-9]{13}	$gh/Vids/.*\.mp4$' '$gh/run/monolith-gsr.info'"
+gpid=$(cat "$gh/run/monolith-gsr.pid" 2>/dev/null)
+grun
+sleep 0.3
+check "run again: the recorder is stopped" bash -c "! kill -0 '$gpid' 2>/dev/null"
+check "... and both files are gone" bash -c "[[ ! -e '$gh/run/monolith-gsr.pid' && ! -e '$gh/run/monolith-gsr.info' ]]"
+
+echo "== hypr/scripts/clipboard.sh (stores copies for the clipboard history; fake cliphist, wl-paste, hyprctl)"
+C="$ROOT/configs/.config/hypr/scripts/clipboard.sh"
+CB="$TMP/clipbin"; mkdir -p "$CB"
+ln -sf "$ROOT/tests/fake-cliphist.py" "$CB/cliphist"
+# the focused window's class comes from FAKE_CLASS; the offered types (old wl-clipboard) from FAKE_TYPES
+printf '#!/bin/sh\n[ "$*" = "activewindow -j" ] && printf %s "{\\"class\\": \\"$FAKE_CLASS\\"}"\n' >"$CB/hyprctl"
+cat >"$CB/wl-paste" <<'SH'
+#!/bin/sh
+case "$*" in
+    --list-types) printf '%s\n' $FAKE_TYPES ;;
+    "--type x-kde-passwordManagerHint") printf secret ;;
+esac
+SH
+printf '#!/bin/sh\nexit 1\n' >"$CB/pidof"            # no hyprlock running (whatever runs on this machine)
+chmod +x "$CB"/*
+ch="$TMP/cliphome"; mkdir -p "$ch/run" "$ch/state/quickshell-monolith"; chmod 700 "$ch/run"
+crun() { env -i PATH="$CB:$PATH" HOME="$ch" XDG_RUNTIME_DIR="$ch/run" XDG_STATE_HOME="$ch/state" FAKE_CLIPHIST_DB="$ch/db.json" "$@" bash "$C" store; }
+items() { jq '.items | length' "$ch/db.json" 2>/dev/null || echo 0; }
+csettings() { printf '%s\n' "$1" >"$ch/state/quickshell-monolith/settings.json"; }
+csettings '{}'
+printf 'hello' | crun FAKE_CLASS=firefox
+check "a copy is stored" test "$(items)" = 1
+check "... and its time is appended to clip-times (event for the shell)" grep -qE '^[0-9]{13}	1$' "$ch/state/monolith/clip-times"
+csettings '{"clipHistory": false}'
+printf 'paused' | crun FAKE_CLASS=firefox
+check "history off: nothing stored" test "$(items)" = 1
+csettings '{}'
+mkdir -p "$ch/run/monolith-lock" && : >"$ch/run/monolith-lock/secure"
+printf 'locked' | crun FAKE_CLASS=firefox
+check "session locked: nothing stored" test "$(items)" = 1
+rm -f "$ch/run/monolith-lock/secure"
+printf 'pw1' | crun FAKE_CLASS=firefox CLIPBOARD_STATE=sensitive
+printf 'pw2' | crun FAKE_CLASS=firefox FAKE_TYPES="text/plain x-kde-passwordManagerHint"
+check "sensitive copies skipped (CLIPBOARD_STATE, and the hint itself with an older wl-clipboard)" test "$(items)" = 1
+csettings '{"clipSensitive": false}'
+printf 'pw3' | crun FAKE_CLASS=firefox CLIPBOARD_STATE=sensitive
+check "... unless sensitive copies are allowed" test "$(items)" = 2
+csettings '{}'
+printf 'secret' | crun FAKE_CLASS=org.keepassxc.KeePassXC
+check "a copy from an ignored app (default list, case ignored) is skipped" test "$(items)" = 2
+csettings '{"clipIgnore": " Firefox , foo"}'
+printf 'web' | crun FAKE_CLASS=firefox
+check "... the user's own list too" test "$(items)" = 2
+csettings '{"clipMax": 2}'
+printf 'a' | crun FAKE_CLASS=x; printf 'b' | crun FAKE_CLASS=x
+check "the item limit is passed to cliphist" test "$(items)" = 2
+# a PATH with no cliphist even on a machine that has it (cat only: the script drains the copy)
+mkdir -p "$TMP/noclip" && ln -sf "$(command -v cat)" "$TMP/noclip/cat"
+check "without cliphist: nothing to do, no error" bash -c "printf x | env -i PATH='$TMP/noclip' HOME='$ch' '$BASH' '$C' store && env -i PATH='$TMP/noclip' HOME='$ch' '$BASH' '$C' watch"
+
 echo
 printf 'passed: %s   failed: %s\n' "$PASS" "$FAIL"
 (( FAIL == 0 ))

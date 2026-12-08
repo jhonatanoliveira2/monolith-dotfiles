@@ -8,10 +8,15 @@ import "services"
 import "menus"
 import "settings"
 import "components"
+import "capture"
+import "clip"
 
 // MONOLITH shell: bar + menus + notifications. Start with `quickshell` (or `qs`).
 ShellRoot {
-    Component.onCompleted: { Sys.init(); Themes.init(); MicFx.init(); AudioFx.init() }
+    id: root
+    // an IPC argument as a value: numbers, true / false, null; anything else stays text
+    function ipcValue(v) { try { return JSON.parse(v) } catch (e) { return v } }
+    Component.onCompleted: { Sys.init(); Themes.init(); MicFx.init(); AudioFx.init(); Clipboard.init() }
 
     // settings.json was unusable: it was copied aside before anything is written (core/Settings.qml)
     Connections {
@@ -59,6 +64,16 @@ ShellRoot {
             // full-screen overlays, on the monitor that was focused when they opened
             OverlaySlot { name: "launcher"; screen: scope.modelData; Launcher { screen: scope.modelData } }
             OverlaySlot { name: "wallpaper"; screen: scope.modelData; WallpaperPicker { screen: scope.modelData } }
+            OverlaySlot { name: "clipboard"; screen: scope.modelData; ClipboardMenu { screen: scope.modelData } }
+            // screenshots and recordings (services/Capture.qml): the overlay, then the countdown / flash / card, and the
+            // editor, each only while it is needed, on the monitor of the capture
+            LazyLoader { active: Capture.open && Capture.screenName === scope.modelData.name; CaptureOverlay { screen: scope.modelData } }
+            LazyLoader {
+                active: ((Capture.cardShown || Capture.flashing) && Capture.cardScreen === scope.modelData.name)
+                    || (Capture.countdown > 0 && Capture.screenName === scope.modelData.name)
+                ShotCard { screen: scope.modelData }
+            }
+            LazyLoader { active: Capture.editing && Capture.editScreen === scope.modelData.name; ShotEditor { screen: scope.modelData } }
         }
     }
 
@@ -81,10 +96,16 @@ ShellRoot {
     Key { name: "notifications"; onPressed: Popups.toggleFocused("notifications") }
     Key { name: "launcher"; onPressed: Popups.toggleOverlay("launcher") }
     Key { name: "wallpaper"; onPressed: Popups.toggleOverlay("wallpaper") }
+    Key { name: "clipboard"; onPressed: Clipboard.open() }
     Key { name: "media"; onPressed: Popups.toggleFocused("media") }
     Key { name: "session"; onPressed: Popups.toggleFocused("settings") }
     Key { name: "widgets"; onPressed: Widgets.edit(!Widgets.editing) }
     Key { name: "settingsApp"; onPressed: Popups.appOpen ? Popups.closeApp() : Popups.openApp("system") }
+    // capture: the overlay in region mode; the bindings open it in the mode they stand for (record again = stop)
+    Key { name: "capture"; onPressed: Capture.start("region") }
+    Key { name: "captureArea"; onPressed: Capture.start("region") }
+    Key { name: "captureScreen"; onPressed: Capture.start("screen") }
+    Key { name: "captureRecord"; onPressed: Capture.start("record") }
 
     // Key bindings:  qs ipc call shell toggle settings   |   qs ipc call shell close   |   qs ipc call shell welcome
     IpcHandler {
@@ -106,6 +127,12 @@ ShellRoot {
         function edit(): void { Widgets.edit(!Widgets.editing) }
         function add(type: string): void { Widgets.add(type, Popups.focusedScreen()) }
         function temp(type: string): void { Widgets.addTemp(type) }
+        // the placed widgets (JSON) and changes to one of them by uid (also used by tests/smoke-shell.sh):
+        //   qs ipc call widgets size <uid> 480 160   |   set <uid> style outline   |   option <uid> seconds false
+        function list(): string { return JSON.stringify(Widgets.list.concat(Widgets.temps)) }
+        function size(uid: string, w: int, h: int): void { Widgets.setSize(uid, w, h) }
+        function set(uid: string, key: string, value: string): void { Widgets.set(uid, key, root.ipcValue(value)) }
+        function option(uid: string, id: string, value: string): void { Widgets.setOption(uid, id, root.ipcValue(value)) }
     }
 
     // Colour theme:  qs ipc call theme set dynamic   |   qs ipc call theme preset nord   |   qs ipc call theme regenerate
@@ -150,9 +177,34 @@ ShellRoot {
         function search(query: string): void { Media.searchProvider(query) }
     }
 
-    // Screenshot bindings: `qs ipc call screenshot notify <file>` shows a toast with a preview
+    // A screenshot taken outside the overlay: `qs ipc call screenshot notify <file>` shows the capture card
     IpcHandler {
         target: "screenshot"
-        function notify(path: string): void { Notifs.toast(Strings.t("screenshot"), Strings.t("screenshotBody"), path) }
+        function notify(path: string): void { Capture.showCard(path, "image", "", null, false) }
+    }
+
+    // Screenshots and recordings:  qs ipc call capture open region|window|screen|record   |   qs ipc call capture stop   |
+    // qs ipc call capture edit <png> (the editor on any picture)
+    // qs ipc call capture status  (recording | idle, the recording's file, the last screenshot)
+    IpcHandler {
+        target: "capture"
+        function open(mode: string): void { Capture.start(["region", "window", "screen", "record"].indexOf(mode) >= 0 ? mode : "region") }
+        function record(): void { Capture.start("record") }
+        function stop(): void { if (Capture.recording) Capture.stopRecording() }
+        function edit(path: string): void { if (path !== "") Capture.openEditor(path) }
+        function status(): string { return [Capture.recording ? "recording" : "idle", Capture.recFile, Capture.lastPath].join("\t") }
+    }
+
+    // Clipboard history (clip/ClipboardMenu.qml):  qs ipc call clipboard toggle   |   qs ipc call clipboard count
+    IpcHandler {
+        target: "clipboard"
+        function toggle(): void { Clipboard.open() }
+        function count(): int { return Clipboard.count }
+    }
+
+    // Notifications kept in the history: `qs ipc call notifs count` (the lock screen, lock.qml, shows it)
+    IpcHandler {
+        target: "notifs"
+        function count(): int { return Notifs.count }
     }
 }

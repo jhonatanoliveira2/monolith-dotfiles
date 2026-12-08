@@ -12,8 +12,9 @@
 | `SUPER + X` | File Manager | Opens the file manager (`programs.fileManager`) |
 | `SUPER + C` | Code | Opens VS Code / Cursor |
 | `SUPER + TAB` | Browser | Opens Zen Browser |
-| `SUPER + Z` | Lock | Locks the session with `hyprlock` |
+| `SUPER + Z` | Lock | Locks the session: the MONOLITH lock screen, hyprlock as fallback (`hypr/scripts/lock.sh`) |
 | `SUPER + A` | App Launcher | Toggles Rofi launcher (`~/.config/hypr/rofi/launcher.sh`) |
+| `SUPER + V` | Clipboard History | Opens the shell's clipboard history: search, filters, pins; `Enter` pastes (see [Clipboard history](config.md#clipboard-history)). Without the shell: cliphist in rofi |
 | `SUPER + D` | Wallpaper Menu | Opens wallpaper selector (`~/.local/bin/wallpaper-menu`) |
 | `SUPER + SHIFT + X` | Exit Session | Runs `hyprshutdown` if available, otherwise exits Hyprland |
 | `SUPER + N` | Notifications | Opens the notification center |
@@ -57,9 +58,9 @@
 
 | Keybind | Action | Description |
 |---|---|---|
-| `SUPER + Delete` | Screenshot (Full) | Captures the focused monitor, saves to `~/Pictures` and copies to clipboard |
-| `SUPER + SHIFT + Delete` | Screenshot (Area) | Captures selected area with `slurp` + `grim`, saves and copies to clipboard |
-| `SUPER + R` | Screen Recording | Toggles GPU Screen Recorder (`toggle-gsr.sh`) saves to `~/Videos` |
+| `SUPER + Delete` | Screenshot (Monitor) | Opens the capture overlay in screen mode (click or `Enter` captures); saved in the pictures folder and copied. Without the shell: `grim` of the focused monitor |
+| `SUPER + SHIFT + Delete` | Screenshot (Area) | Opens the capture overlay in region mode: modes, timer, loupe, editor (see [Screenshots and recording](config.md#screenshots-and-recording)). Without the shell: `slurp` + `grim` |
+| `SUPER + R` | Screen Recording | Opens the overlay in record mode (region or monitor); again stops (also the red dot in the bar). Without the shell: `toggle-gsr.sh`; saved in the videos folder |
 | `SUPER + Mouse Wheel Down` | Zoom Out | Decreases cursor zoom factor (min 1.0) |
 | `SUPER + Mouse Wheel Up` | Zoom In | Increases cursor zoom factor (max 1.5) |
 | `SUPER + Numpad -` | Zoom Out | Decreases cursor zoom factor by 0.3 |

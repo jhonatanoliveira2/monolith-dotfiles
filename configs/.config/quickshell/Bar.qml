@@ -153,6 +153,8 @@ PanelWindow {
         property int gap: 6                   // Settings > Bar > spacing (a vertical bar uses 2/3 of it)
         rowSpacing: Math.round(gap * 2 / 3)
         columnSpacing: gap
+        // recording indicator: first in the end zone, only while a recording runs (not one of the movable modules)
+        RecButton { Layout.alignment: Qt.AlignCenter; visible: zone.name === "end" && Capture.recording }
         Repeater {
             model: BarLayout.zones[zone.name]
             delegate: DelegateChooser {

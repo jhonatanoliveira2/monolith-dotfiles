@@ -27,6 +27,7 @@ pkgs: {
     grim
     slurp
     wl-clipboard
+    cliphist # clipboard history (Super+V; hypr/scripts/clipboard.sh)
     libnotify
     jq
     ffmpeg

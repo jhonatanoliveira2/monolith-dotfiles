@@ -22,7 +22,7 @@ ShellRoot {
     id: root
     readonly property string action: Quickshell.env("MONOLITH_TEST") || ""
     readonly property var singletons: [Config, Palettes, Popups, Settings, Strings, Theme, BarTheme, Distro, Nothing,
-        Splash, Audio, BarLayout, Battery, Brightness, Displays, Bt, Media, Net, Notifs, Osd, Profile, QuickMenu, Stats,
+        Splash, Capture, Clipboard, Audio, BarLayout, Battery, Brightness, Displays, Bt, Media, Net, Notifs, Osd, Profile, QuickMenu, Stats,
         Perf, Lyrics, Weather, Widgets, Sys, Themes, Wallpapers, Binds, MicFx, AudioFx, Jobs]
 
     property int wallpaperChanges: 0

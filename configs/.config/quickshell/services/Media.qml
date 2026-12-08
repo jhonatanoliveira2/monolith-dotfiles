@@ -171,7 +171,7 @@ Singleton {
     readonly property int historyMax: 50
     readonly property string coverDir: (Quickshell.env("XDG_CACHE_HOME") || (Quickshell.env("HOME") + "/.cache")) + "/quickshell-monolith/covers"
     function remember() {
-        if (!player || !title) return
+        if (!player || !title || Settings.readOnly) return      // the lock screen's process keeps no history
         const md = player.metadata || {}
         const old = history.find(h => h.title === title && h.artist === artist)
         const src = playerArt
@@ -303,7 +303,7 @@ Singleton {
     FileView {
         path: Settings.ready ? Settings.dir + "/media-history.json" : ""
         onAdapterUpdated: writeAdapter()
-        onLoadFailed: error => { if (error === FileViewError.FileNotFound) writeAdapter() }
+        onLoadFailed: error => { if (error === FileViewError.FileNotFound && !Settings.readOnly) writeAdapter() }
         adapter: JsonAdapter {
             id: store
             property var tracks: []

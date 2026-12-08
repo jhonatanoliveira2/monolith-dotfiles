@@ -3,7 +3,8 @@ local terminal = "ghostty"
 local fileManager = "nautilus"
 local ide = "code"
 local browser = "zen-browser"
-local lockScreen = "hyprlock"
+-- the MONOLITH lock screen (quickshell/lock.qml), with hyprlock as its fallback: see hypr/scripts/lock.sh
+local lockScreen = "~/.config/hypr/scripts/lock.sh"
 
 _G.programs = {
     terminal = terminal,
