@@ -76,6 +76,15 @@ ShellRoot {
         interval: 2500; running: true
         onTriggered: {
             r("pictures", Capture.picturesDir); r("videos", Capture.videosDir)
+            // the --kind monolith-shots gets: a window picked is "window" even when it fills the monitor
+            const kindOf = a => a[a.indexOf("--kind") + 1], rr = { x: 0, y: 0, width: 100, height: 100 }
+            const m0 = Capture.mode
+            Capture.mode = 1
+            r("kinds", [kindOf(Capture.pickArgs(rr, true, "0xa", "")), kindOf(Capture.pickArgs(rr, false, "0xa", "")),
+                        kindOf(Capture.pickArgs(rr, true, "", ""))].join(","))
+            Capture.mode = 0
+            r("kindsRegion", [kindOf(Capture.pickArgs(rr, false, "", "")), kindOf(Capture.pickArgs(rr, true, "", ""))].join(","))
+            Capture.mode = m0
             r("recording", Capture.recording); r("recFile", Capture.recFile); r("recSince", Capture.recSince)
             if (Quickshell.env("MONOLITH_TEST_STOP") === "1" && Capture.recording) Capture.stopRecording()
             r("cardKind", Capture.cardKind); r("cardShown", Capture.cardShown); r("cardPath", Capture.cardPath)

@@ -53,7 +53,8 @@ function windowsOn(clients, m) {
     for (var i = 0; i < list.length; i++) {
         var c = list[i]
         var r = clampRect({ x: c.at[0] - box.x, y: c.at[1] - box.y, width: c.size[0], height: c.size[1] }, box.width, box.height)
-        if (r.width > 0) out.push({ x: r.x, y: r.y, width: r.width, height: r.height, title: c.title || "", cls: c["class"] || "" })
+        if (r.width > 0) out.push({ x: r.x, y: r.y, width: r.width, height: r.height, title: c.title || "", cls: c["class"] || "",
+                                    address: c.address || "" })
     }
     return out
 }
@@ -146,6 +147,31 @@ function duration(sec) {
 
 // Splits what the freeze step prints: `hyprctl -j monitors`, a line "@@", `hyprctl -j clients`.
 // Returns { monitor, clients } for the monitor called `name` (monitor null when the JSON is unusable).
+// ~/.local/bin/monolith-shots path: the arguments for a screenshot about to be written. o: { kind, rect (local to the
+// monitor, layout px), box (the monitor), monitor, address (window mode), sort, by, split }
+function sortArgs(o) {
+    var a = ["--kind", ["region", "window", "screen"].indexOf(o.kind) >= 0 ? o.kind : "region"]
+    var r = o.rect, b = o.box || { x: 0, y: 0 }
+    if (r && r.width > 0 && r.height > 0)
+        a.push("--rect", [Math.round(r.x + b.x), Math.round(r.y + b.y), Math.round(r.width), Math.round(r.height)].join(","))
+    if (o.monitor) a.push("--monitor", o.monitor)
+    if (o.address) a.push("--address", o.address)
+    if (!o.sort) a.push("--no-sort")
+    else {
+        a.push("--by", o.by === "apps" ? "apps" : "games")
+        if (o.split) a.push("--split-kind")
+    }
+    return a
+}
+
+// the folder of a file under root ("rocket-league", "desktop/screen"), "" at the top or outside it
+function folderOf(path, root) {
+    var r = String(root || "").replace(/\/+$/, "") + "/", p = String(path || "")
+    if (r === "/" || p.indexOf(r) !== 0) return ""
+    var rel = p.slice(r.length), i = rel.lastIndexOf("/")
+    return i > 0 ? rel.slice(0, i) : ""
+}
+
 function parseLayout(text, name) {
     var parts = String(text || "").split("\n@@\n")
     var mons = null, clients = []

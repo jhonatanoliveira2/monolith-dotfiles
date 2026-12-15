@@ -69,6 +69,9 @@ Singleton {
     property alias captureSound: adapter.captureSound
     property alias captureFreeze: adapter.captureFreeze
     property alias captureCard: adapter.captureCard
+    property alias captureSort: adapter.captureSort
+    property alias captureSortBy: adapter.captureSortBy
+    property alias captureSortKind: adapter.captureSortKind
     property alias recordDir: adapter.recordDir
     property alias recordAudio: adapter.recordAudio
     property alias recordFps: adapter.recordFps
@@ -304,12 +307,16 @@ Singleton {
             property bool profileOnLock: true
             property string lockScreen: "monolith"
             property bool profileAsLogo: false
-            property string captureDir: ""                    // "" = XDG pictures folder
+            property string captureDir: ""                    // "" = ~/Pictures/Screenshots
             property string captureName: "%Y-%m-%d_%H-%M-%S"  // capture/shot.js fileName()
             property bool captureCopy: true
             property bool captureSound: false
             property bool captureFreeze: true
             property int captureCard: 5                       // seconds the preview card stays
+            // ~/.local/bin/monolith-shots: a subfolder per game / app, decided before the file is written
+            property bool captureSort: true
+            property string captureSortBy: "games"            // games (and fullscreen apps) | apps (every app)
+            property bool captureSortKind: false              // <folder>/<region|window|screen>/
             property string recordDir: ""                     // "" = XDG videos folder
             property string recordAudio: "output"             // none | output | mic | both
             property int recordFps: 60

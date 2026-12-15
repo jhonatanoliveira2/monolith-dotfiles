@@ -335,6 +335,7 @@ in
     # the shell and the binds call these by full path
     home.file = lib.listToAttrs (
       map (name: lib.nameValuePair ".local/bin/${name}" { source = "${mpkgs.scripts}/bin/${name}"; }) [
+        "monolith-shots"
         "monolith-theme"
         "monolith-vscode"
         "wallpaper-menu"

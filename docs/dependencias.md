@@ -32,7 +32,7 @@ O instalador não executa `pacman -Sy`. Se um pacote não for encontrado, atuali
 | `ffmpeg` | Pré-visualizações do menu de wallpapers |
 | `pipewire`, `pipewire-pulse`, `wireplumber`, `playerctl` | Áudio e controles de mídia |
 | `brightnessctl` | Controle de brilho |
-| `networkmanager`, `network-manager-applet`, `blueman`, `bluez`, `bluez-utils`, `python-gobject`, `curl` | Rede (iwd e systemd-networkd também funcionam), Bluetooth (bluetoothd; bluetoothctl é o agente de pareamento; `python-gobject` roda o `monolith-bt-reconnect`, que reconecta os dispositivos após reiniciar) e verificação de conectividade |
+| `networkmanager`, `network-manager-applet`, `blueman`, `bluez`, `bluez-utils`, `python`, `python-gobject`, `curl` | Rede (iwd e systemd-networkd também funcionam), Bluetooth (bluetoothd; bluetoothctl é o agente de pareamento; `python-gobject` roda o `monolith-bt-reconnect`, que reconecta os dispositivos após reiniciar; o `python` também roda o `monolith-shots`, que organiza as capturas) e verificação de conectividade |
 | `udisks2`, `pciutils`, `pacman-contrib` | Saúde dos discos, nome da GPU e limpeza do cache do pacman (Configurações) |
 
 ## Repositórios oficiais — opcionais

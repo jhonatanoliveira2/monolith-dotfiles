@@ -76,23 +76,29 @@ local function toggleFloat(center)
 end
 
 -- Screenshot without the shell (the fallback of the capture bindings: the shell's overlay replaces it while
--- Quickshell runs): slurp + grim, saved in the XDG pictures folder and copied
+-- Quickshell runs): slurp + grim, copied. ~/.local/bin/monolith-shots picks the path first (the folder of the game /
+-- app the capture shows, Settings > Capture); without it, ~/Pictures/Screenshots.
 local function screenshot(area)
+    local select
     local capture
     local message
 
     if area then
-        capture = [[geometry=$(slurp) || exit 0; grim -g "$geometry"]]
+        select = [[geometry=$(slurp) || exit 0; set -- --kind region --geometry "$geometry"]]
+        capture = [[grim -g "$geometry"]]
         message = "Selected area saved and copied"
     else
         -- capture the monitor that has focus (not a hard-coded output)
         local monitor = hl.get_active_monitor()
-        capture = "grim" .. (monitor and (" -o " .. monitor.name) or "")
+        local name = monitor and monitor.name or ""
+        select = "set -- --kind screen" .. (name ~= "" and (" --monitor " .. name) or "")
+        capture = "grim" .. (name ~= "" and (" -o " .. name) or "")
         message = "Full screen saved and copied"
     end
 
     local command = string.format(
-        [[bash -c 'dir=$(xdg-user-dir PICTURES 2>/dev/null); [ -n "$dir" ] && [ "$dir" != "$HOME" ] || dir="$HOME/Pictures"; mkdir -p "$dir"; file="$dir/$(date +%%Y-%%m-%%d_%%H-%%M-%%S).png"; if %s "$file" && wl-copy < "$file"; then notify-send -a Screenshot -i "$file" "Screenshot" "%s"; else notify-send -u critical "Screenshot error" "Unable to capture screenshot"; fi']],
+        [[bash -c '%s; file=$(timeout 5 ~/.local/bin/monolith-shots path "$@" 2>/dev/null) && [ -n "$file" ] || { dir="$HOME/Pictures/Screenshots"; mkdir -p "$dir"; file="$dir/$(date +%%Y-%%m-%%d_%%H-%%M-%%S).png"; }; if %s "$file" && wl-copy < "$file"; then notify-send -a Screenshot -i "$file" "Screenshot" "%s"; else notify-send -u critical "Screenshot error" "Unable to capture screenshot"; fi']],
+        select,
         capture,
         message
     )

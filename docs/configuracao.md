@@ -214,13 +214,58 @@ region|window|screen|record` também. A tela congela (o grim tira o quadro) e es
   para parar); `SUPER + R` de novo para; um card mostra o vídeo. Ele usa a GPU que liga o monitor (uma GPU dedicada
   dormindo não é acordada). Se não começar, uma notificação mostra o erro (log em
   `$XDG_RUNTIME_DIR/monolith-capture/rec.log`).
-- **Configurações > Captura**: pasta das capturas (vazio = pasta de imagens do XDG, senão `~/Pictures`), nome do
+- **Configurações > Captura**: pasta das capturas (vazio = `~/Pictures/Screenshots`), nome do
   arquivo (`%Y %m %d %H %M %S`, `%F`, `%T`), copiar para a área de transferência, som ao capturar (o som
   `screen-capture` do freedesktop com `pw-play`, quando o tema de sons está instalado), congelar a tela ao
-  selecionar, tempo do card (0 = sem card); pasta das gravações (vazio = pasta de vídeos do XDG, senão `~/Videos`),
+  selecionar, tempo do card (0 = sem card); organização (abaixo); pasta das gravações (vazio = pasta de vídeos do XDG, senão `~/Videos`),
   áudio (nenhum, saída, microfone, ambos), quadros por segundo, qualidade, cursor, codec.
-- **Sem o shell** as mesmas teclas mantêm o fluxo antigo: `grim` + `slurp`, salvo na pasta de imagens do XDG, e o
-  `hypr/scripts/toggle-gsr.sh` para gravar (mesmo arquivo de pid, então um para o que o outro começou).
+- **Sem o shell** as mesmas teclas mantêm o fluxo antigo: `grim` + `slurp`, salvo onde o `monolith-shots` indicar
+  (abaixo; `~/Pictures/Screenshots` sem ele), e o `hypr/scripts/toggle-gsr.sh` para gravar (mesmo arquivo de pid,
+  então um para o que o outro começou).
+
+### Capturas organizadas por jogo / aplicativo
+
+O `~/.local/bin/monolith-shots` (Python, só a biblioteca padrão) guarda cada captura numa subpasta da pasta das
+capturas: uma por jogo, e `desktop/` para o resto (navegadores, terminais, janelas, a área de trabalho e tudo o que
+for incerto), por exemplo `~/Pictures/Screenshots/rocket-league/`, `terraria/`, `desktop/`. A pasta é criada na
+primeira vez que um jogo novo aparece.
+
+- **Decidido antes de gravar o arquivo**: o shell (e os atalhos sem o shell) pedem o caminho ao
+  `monolith-shots path`, então uma captura nova nunca é movida depois (o card, o editor e a área de transferência
+  continuam com ela). O card mostra a pasta (`região · rocket-league · 15:30`).
+- **Qual janela**: a escolhida no modo janela; numa região, a janela que está por cima em pelo menos 60 % dela; no
+  modo tela, a janela em tela cheia, ou uma que esteja por cima em 90 % do monitor. Fora isso, `desktop`. Uma
+  janela capturada no modo janela conta como tela cheia: o app ganha a própria pasta (`mpv/`, `discord/`), a não
+  ser que seja navegador, terminal, gerenciador de arquivos ou editor (`desktop`).
+- **Vários sinais, com pesos** (vence o mais forte; um segundo colocado próximo, de outra pasta, é contradição e vai
+  para `desktop`, assim como o que fica abaixo do mínimo): suas regras (100); o app id do Steam, pelo ambiente do
+  jogo (`SteamAppId`), pelo lançador do Steam (`reaper … AppId=N`) ou pela pasta em `steamapps/common`, com o nome do
+  manifesto da biblioteca (90); o processo (executável, linha de comando) contra os jogos conhecidos (80); a classe
+  da janela (75); apps de desktop pela classe (60, para `desktop`); o título da janela (55); um jogo rodando por
+  Wine / Proton / gamescope / Lutris / Heroic, com o nome do título ou do executável (45); um app em tela cheia ou
+  uma janela capturada no modo janela, com o nome da classe (40). Rocket League e Terraria (e tModLoader) são reconhecidos em qualquer loja. Uma janela do
+  gamescope ou do Wine é investigada pelos processos filhos.
+- **Suas regras**: `~/.config/monolith/screenshot-rules.json`, expressões regulares (sem diferenciar maiúsculas):
+  `{"rules": [{"folder": "minecraft", "class": "^Minecraft"}, {"folder": "osu", "exe": "osu!"}], "desktop":
+  ["^obsidian$"]}` (`class`, `title`, `exe`, e `name` para o nome / metadados das capturas antigas).
+- **Capturas antigas e soltas**: o `monolith-shots sort` organiza as imagens deixadas no topo da pasta e as capturas
+  no topo de `~/Pictures` e da pasta de imagens do XDG (só nomes que uma ferramenta de captura escreve: o formato do
+  shell, o do grim, "Screenshot…", "Captura de tela…"), com nomes padronizados (o formato do nome aplicado à data do
+  nome, dos metadados ou do arquivo; um nome sem data é mantido depois dela). Elas não têm registro da janela, então
+  só o nome e os metadados (texto do PNG, EXIF) podem situá-las; senão, `desktop`. O tamanho da imagem comparado aos
+  monitores indica uma tela inteira. Roda uma vez por sessão (20 s depois que o shell inicia), um pouco depois de cada
+  captura e por Configurações > Captura; arquivos com menos de 30 s ficam onde estão.
+- **Duplicadas**: arquivos idênticos (SHA-256) não ficam duas vezes: a cópia mais nova vai para `_duplicates/`, para
+  você conferir. Nada é apagado ou recodificado; uma mudança para outro sistema de arquivos é copiada, conferida e só
+  então removida. Um arquivo que já está numa subpasta nunca é movido de novo (mova um à mão e ele fica lá).
+- **Transparente e reversível**: cada movimento fica em `~/.local/state/monolith/screenshots/moves.jsonl`;
+  `monolith-shots undo` (ou *Desfazer a última organização* nas Configurações) desfaz a última execução.
+  `monolith-shots status` lista as pastas, `explain <arquivo>` diz por que um arquivo está onde está, `classify`
+  mostra a decisão para a tela agora com as evidências, `move <arquivo> <pasta>` corrige um, `sort --dry-run` mostra o
+  que seria movido. Títulos de janela nunca são guardados.
+- **Configurações > Captura > Organização das capturas**: organizar por jogo / aplicativo (desligado = tudo no topo
+  da pasta, e nada é movido sozinho), pastas próprias para *jogos, apps em tela cheia e janelas* ou *todos os apps*, separar
+  por tipo (`<pasta>/region|window|screen/`), organizar agora, desfazer, abrir a pasta.
 
 ## Histórico da área de transferência
 

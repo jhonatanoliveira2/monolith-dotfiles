@@ -18,6 +18,10 @@ import "../capture/shot.js" as Shot
 //    $XDG_RUNTIME_DIR/monolith-gsr.pid, the same file hypr/scripts/toggle-gsr.sh (the binding without the shell)
 //    uses, so either one stops what the other started. The recorder picks the GPU that drives the monitor; nothing
 //    here asks a GPU anything (a suspended dGPU stays asleep, B-08).
+//  - where a screenshot goes: ~/.local/bin/monolith-shots path classifies it (the window it shows: Steam app id,
+//    process, class, title, fullscreen) and returns a free path in <folder>/<game or app>/ BEFORE the image is
+//    written, so the card, the editor and the clipboard never see it move. Without the tool, the top of the folder.
+//    monolith-shots sort files what is left at the top and the old places, and sets duplicates aside (never deletes).
 Singleton {
     id: root
 
@@ -29,7 +33,7 @@ Singleton {
     // the red of a recording (the dot, the flash): the Nothing alert red, the colour theme's red otherwise
     readonly property color recColor: Theme.nothing ? Nothing.alert : (Theme.p.ansi ? Theme.p.ansi[1] : "#e06c75")
 
-    // ── folders: Settings > Capture, else the XDG pictures / videos folder, else ~/Pictures / ~/Videos ──
+    // ── folders: Settings > Capture, else ~/Pictures/Screenshots and the XDG videos folder (else ~/Videos) ──
     property string userDirs: ""
     FileView {
         path: (Quickshell.env("XDG_CONFIG_HOME") || root.home + "/.config") + "/user-dirs.dirs"
@@ -37,7 +41,8 @@ Singleton {
         onLoaded: root.userDirs = text()
     }
     readonly property string picturesDir: Settings.captureDir.trim() !== "" ? Shot.expandHome(Settings.captureDir, home)
-        : (Shot.userDir(userDirs, "PICTURES", home) || home + "/Pictures")
+        : home + "/Pictures/Screenshots"
+    readonly property string shots: home + "/.local/bin/monolith-shots"
     readonly property string videosDir: Settings.recordDir.trim() !== "" ? Shot.expandHome(Settings.recordDir, home)
         : (Shot.userDir(userDirs, "VIDEOS", home) || home + "/Videos")
 
@@ -110,8 +115,8 @@ Singleton {
 
     // The overlay calls this for a recording, or a screenshot of the live screen (timer, or no frozen frame);
     // without them it crops the frame itself (reserve() + saved()).
-    function fire(rect, rec, full, edit) {
-        pending = { rect: rect, rec: rec, full: full, edit: edit }
+    function fire(rect, rec, full, edit, address) {
+        pending = { rect: rect, rec: rec, full: full, edit: edit, address: address || "" }
         open = false
         const s = Shot.delays[delay]
         if (s > 0) { countRect = rect; countdown = s; tick.restart() }
@@ -135,15 +140,27 @@ Singleton {
         }
     }
 
-    // a unique path "$f" in dir $1 for name $2 + extension $3 (shared by every writer)
+    // a unique path "$f" in dir $1 for name $2 + extension $3 (recordings)
     readonly property string uniq: 'mkdir -p "$1" || exit 1; f="$1/$2.$3"; n=1; while [ -e "$f" ]; do f="$1/$2-$n.$3"; n=$((n+1)); done; '
     function base() { return Shot.fileName(Settings.captureName, new Date(), "") }
 
+    // the screenshot's path "$f": $1 dir  $2 name  $3 ext  $4 monolith-shots  $5 grim geometry  $6... its options.
+    // The folder of the game / app it shows; without the tool (or if it fails) a free name at the top of the folder.
+    readonly property string pick: 'd=$1 n=$2 e=$3 t=$4 g=$5; shift 5; f=$(timeout 5 "$t" path --root "$d" --name "$n" --ext "$e" "$@" 2>/dev/null) '
+        + '&& [ -n "$f" ] || { mkdir -p "$d" || exit 1; f="$d/$n.$e"; k=1; while [ -e "$f" ]; do f="$d/$n-$k.$e"; k=$((k+1)); done; }; '
+    function pickArgs(rect, full, address, geometry) {
+        // a window picked is a window capture even when it fills the monitor (monolith-shots gives it its folder)
+        const kind = Shot.modes[mode] === "window" && address ? "window" : full ? "screen" : "region"
+        return ["sh", picturesDir, base(), "png", shots, geometry || ""].concat(Shot.sortArgs({
+            kind: kind, rect: rect, box: box, monitor: screenName, address: address,
+            sort: Settings.captureSort, by: Settings.captureSortBy, split: Settings.captureSortKind }))
+    }
+
     // a capture without a timer: the overlay asks for a path, crops the frame into it and calls saved()
     property var reserveCb: null
-    function reserve(cb) {
+    function reserve(cb, rect, full, address) {
         reserveCb = cb
-        reserveProc.exec(["sh", "-c", uniq + 'printf %s "$f"', "sh", picturesDir, base(), "png"])
+        reserveProc.exec(["sh", "-c", pick + 'printf %s "$f"'].concat(pickArgs(rect, full, address, "")))
     }
     Process {
         id: reserveProc
@@ -152,8 +169,8 @@ Singleton {
 
     function shootLive(p) {
         live.job = p
-        live.exec(["sh", "-c", uniq + 'grim -g "$4" "$f" && printf %s "$f"', "sh", picturesDir, base(), "png",
-                   Shot.grimGeometry(p.rect, box.x, box.y)])
+        live.exec(["sh", "-c", pick + 'grim -g "$g" "$f" && printf %s "$f"']
+            .concat(pickArgs(p.rect, p.full, p.address, Shot.grimGeometry(p.rect, box.x, box.y))))
     }
     Process {
         id: live
@@ -187,6 +204,7 @@ Singleton {
         lastPath = path
         if (Settings.captureCopy) Quickshell.execDetached(["sh", "-c", 'wl-copy -t image/png < "$1"', "sh", path])
         if (Settings.captureSound) sound()
+        sortSoon.restart()                  // anything left at the top of the folder (this capture is not touched)
         if (edit) { openEditor(path); return }
         showCard(path, "image", pw + "×" + ph, rect, false)
     }
@@ -194,7 +212,8 @@ Singleton {
     function showCard(path, kind, dims, rect, rec) {
         cardPath = path; cardKind = kind; cardDims = dims || ""; cardRect = rect || null; cardRec = !!rec
         const what = kind === "video" ? "capVideo" : rect ? ["capRegion", "capWindow", "capScreen", "capRecord"][mode] : "screenshot"
-        cardWhat = Strings.t(what) + " · " + Qt.formatTime(new Date(), "hh:mm")
+        const folder = kind === "video" ? "" : Shot.folderOf(path, picturesDir)        // where it was filed
+        cardWhat = Strings.t(what) + (folder !== "" ? " · " + folder : "") + " · " + Qt.formatTime(new Date(), "hh:mm")
         cardScreen = rect && screenName !== "" ? screenName : Popups.focusedScreen()
         cardSerial++
         flash()
@@ -218,6 +237,44 @@ Singleton {
         Quickshell.execDetached(["sh", "-c", 'IFS=:; for d in ${XDG_DATA_HOME:-$HOME/.local/share}:${XDG_DATA_DIRS:-/usr/local/share:/usr/share}; do '
             + 'f="$d/sounds/freedesktop/stereo/screen-capture.oga"; [ -f "$f" ] && exec pw-play "$f"; done'])
     }
+
+    // ── sorting (monolith-shots sort): what is at the top of the folder and in the old places (~/Pictures, the XDG
+    // pictures folder) goes to its folder, exact duplicates to _duplicates; nothing younger than 30 s is touched.
+    // On its own: once per session and a moment after each capture, only with sorting on; by hand: Settings > Capture.
+    property bool sortManual: false
+    function sortNow(manual) {
+        if (sortProc.running) return
+        sortManual = !!manual
+        sortProc.exec(["sh", "-c", 't=$1; shift; [ -x "$t" ] || exit 3; exec nice -n 10 "$t" sort --json "$@"', "sh", shots,
+                       "--root", picturesDir].concat(Settings.captureSort
+                           ? ["--by", Settings.captureSortBy].concat(Settings.captureSortKind ? ["--split-kind"] : [])
+                           : ["--no-sort"]))
+    }
+    function undoSort() {
+        if (!sortProc.running)
+            sortProc.exec(["sh", "-c", 't=$1; [ -x "$t" ] || exit 3; exec "$t" undo --json', "sh", shots])
+    }
+    Process {
+        id: sortProc
+        stdout: StdioCollector {
+            onStreamFinished: {
+                let r = null
+                try { r = JSON.parse(text) } catch (e) { r = null }
+                const manual = root.sortManual
+                root.sortManual = false
+                if (!r) { if (manual) Notifs.toast(Strings.t("capSortFailed"), Strings.t("capSortNoTool")); return }
+                if (r.undone !== undefined) {
+                    Notifs.toast(Strings.t("capSortUndone"), Strings.t("capSortBack").replace("%1", r.undone)); return
+                }
+                if (r.busy) return
+                if ((r.moved || 0) + (r.duplicates || 0) > 0 || manual)
+                    Notifs.toast((r.moved || 0) + (r.duplicates || 0) > 0 ? Strings.t("capSorted") : Strings.t("capSortNothing"),
+                                 Strings.t("capSortBody").replace("%1", r.moved || 0).replace("%2", r.duplicates || 0))
+            }
+        }
+    }
+    Timer { id: sortSoon; interval: 3000; onTriggered: if (Settings.captureSort) root.sortNow(false) }
+    Timer { interval: 20000; running: Settings.loaded; onTriggered: if (Settings.captureSort) root.sortNow(false) }
 
     // ── the editor ──
     property bool editing: false

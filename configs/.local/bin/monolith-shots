@@ -1,0 +1,1147 @@
+#!/usr/bin/env python3
+"""monolith-shots - where MONOLITH's screenshots go, and keeping that folder tidy.
+
+    monolith-shots path [--kind region|window|screen] [--rect X,Y,W,H | --geometry "X,Y WxH"] [--monitor NAME]
+                        [--address 0x...] [--root DIR] [--name BASE] [--ext png] [--by games|apps] [--split-kind]
+                        [--no-sort]
+        Classifies a capture that is about to be written and prints a free path for it:
+        <root>/<folder>[/<kind>]/<name>.<ext>. The shell (services/Capture.qml) and the capture bindings without
+        the shell (hypr/modules/keybindings.lua) ask for it BEFORE writing the image, so a new capture is never
+        moved afterwards (the preview card, the editor and the clipboard keep its path).
+    monolith-shots sort [--root DIR] [--settle SECONDS] [--dry-run] [--json]
+        Files the screenshots left at the top of the folder (by other tools, or with sorting off) and those of the
+        old places (~/Pictures and the XDG pictures folder: only names a screenshot tool writes), gives them
+        standard names, and sets exact duplicates aside in <root>/_duplicates. Files already in a subfolder stay
+        where they are: one moved by hand is never moved back.
+    monolith-shots undo [--json]        puts back what the last `sort` moved
+    monolith-shots move FILE FOLDER     files one screenshot by hand (a wrong guess); `sort` leaves it there
+    monolith-shots status [--json]      folders, counts, duplicates, the last run
+    monolith-shots explain FILE         why a file is where it is
+    monolith-shots classify [...]       the decision `path` would take now, with its evidence (nothing is written)
+
+Without --root the options come from the shell's settings (Settings > Capture); the shell passes them itself.
+
+Where a screenshot comes from is decided from several independent signals, each with a weight; the folder with the
+most weight wins when it is clear, and anything uncertain or contradictory goes to "desktop":
+    user rules (~/.config/monolith/screenshot-rules.json)                      100
+    Steam app id: the game's environment (SteamAppId), Steam's launcher
+      above it (reaper ... AppId=N), its folder under steamapps/common          90
+    the process (executable, command line) against the known games              80
+    the window class against the known games                                    75
+    desktop apps (browsers, terminals, file managers, editors)                  60 -> desktop
+    the window title against the known games                                    55
+    files without a record: their name and metadata (PNG text, EXIF)            50
+    a game run through Wine / Proton / gamescope / Lutris / Heroic, named
+      after its title or executable                                             45
+    a fullscreen app or a window captured in window mode (any app with
+      --by apps), named after its class                                         40
+A folder needs 40; a runner-up within 15 of the winner is a contradiction (desktop). A capture is attributed to the
+window it shows: the one picked in window mode, the window on top in 60 % of a region, the fullscreen window, or a
+window on top in 90 % of the monitor in screen mode. Images are only ever moved, never re-encoded or deleted: a move
+that crosses file systems is copied, checked (SHA-256) and only then removed from the old place. Every move goes to a
+journal ($XDG_STATE_HOME/monolith/screenshots/moves.jsonl) and `undo` reverts the last run. Window titles are never
+stored.
+"""
+
+import argparse
+import datetime
+import errno
+import fcntl
+import hashlib
+import json
+import os
+import re
+import shutil
+import struct
+import subprocess
+import sys
+import time
+import unicodedata
+import zlib
+
+HOME = os.path.expanduser("~")
+STATE_HOME = os.environ.get("XDG_STATE_HOME") or os.path.join(HOME, ".local", "state")
+CONFIG = os.environ.get("XDG_CONFIG_HOME") or os.path.join(HOME, ".config")
+STATE = os.path.join(STATE_HOME, "monolith", "screenshots")
+SETTINGS = os.path.join(STATE_HOME, "quickshell-monolith", "settings.json")
+RULES_FILE = os.path.join(CONFIG, "monolith", "screenshot-rules.json")
+INDEX = os.path.join(STATE, "index.json")
+JOURNAL = os.path.join(STATE, "moves.jsonl")
+LOCK = os.path.join(STATE, "lock")
+SORT_LOCK = os.path.join(STATE, "sort.lock")
+
+DESKTOP = "desktop"
+DUPLICATES = "_duplicates"
+KINDS = ("region", "window", "screen")
+IMAGES = {".png", ".jpg", ".jpeg", ".webp", ".avif", ".jxl", ".bmp", ".gif", ".tif", ".tiff", ".qoi"}
+DEFAULT_NAME = "%Y-%m-%d_%H-%M-%S"
+THRESHOLD = 40          # the least weight a folder needs
+MARGIN = 15             # a runner-up this close is a contradiction: desktop
+
+# Games known by name, whatever store they come from. folder: the subfolder; steam: app ids; exe / cls / title:
+# regular expressions (case ignored) on the executable or command line, the window class, the window title.
+KNOWN = [
+    {"folder": "rocket-league", "steam": [252950],
+     "exe": [r"(^|[/\\])rocketleague(\.exe)?$"], "cls": [r"^rocketleague", r"^steam_app_252950$"],
+     "title": [r"^rocket league\b"]},
+    {"folder": "terraria", "steam": [105600, 1281930],      # 1281930: tModLoader, Terraria with mods
+     "exe": [r"(^|[/\\])terraria(\.bin\.x86(_64)?|\.exe)?$", r"(^|[/\\])tmodloader(\.exe|\.dll)?$"],
+     "cls": [r"^terraria", r"^steam_app_(105600|1281930)$", r"^tmodloader"],
+     "title": [r"^terraria\b", r"^tmodloader\b"]},
+]
+
+# Apps whose screenshots are "desktop" even fullscreen: browsers, terminals, file managers, editors, the shell itself.
+DESKTOP_APPS = [
+    r"firefox", r"librewolf", r"waterfox", r"floorp", r"^zen", r"chromium", r"chrome", r"brave", r"vivaldi",
+    r"microsoft-edge", r"^opera", r"epiphany", r"qutebrowser", r"falkon", r"thorium",
+    r"ghostty", r"kitty", r"^foot", r"alacritty", r"wezterm", r"konsole", r"gnome-terminal", r"org\.gnome\.terminal",
+    r"ptyxis", r"xterm", r"^st$", r"terminator", r"tilix",
+    r"nautilus", r"thunar", r"dolphin", r"nemo", r"pcmanfm",
+    r"^code$", r"vscode", r"code-oss", r"vscodium", r"^cursor$", r"^dev\.zed", r"jetbrains", r"gedit", r"gnome-text-editor",
+    r"^org\.kde\.kate$", r"^quickshell$", r"^org\.quickshell$", r"^qs$",
+]
+
+# Steam's own tools (never a game): runtimes, Proton, redistributables
+STEAM_TOOLS = re.compile(r"^(proton|steam linux runtime|steamworks|steam runtime)", re.I)
+# a game started through a compatibility layer or a game launcher
+GAME_LAUNCHERS = re.compile(r"(^|[/\\])(wine(64)?(-preloader)?|wineserver|proton|gamescope|lutris|heroic|legendary|"
+                            r"umu-run|bottles|pressure-vessel[\w-]*|reaper)([.\-_]|$)", re.I)
+# a window whose own process is only a wrapper: the game is one of its children
+WRAPPERS = re.compile(r"(^|[/\\])(gamescope|wine(64)?(-preloader)?|pressure-vessel[\w-]*|bwrap)$", re.I)
+
+
+# ── small helpers ───────────────────────────────────────────────────────────────────────────────────────────────────
+
+def slug(text, limit=40):
+    """A folder name: lower case ASCII, words joined by '-'."""
+    s = unicodedata.normalize("NFKD", str(text)).encode("ascii", "ignore").decode()
+    s = re.sub(r"[^a-z0-9]+", "-", s.lower()).strip("-")
+    return s[:limit].strip("-")
+
+
+def title_name(title):
+    """The app name in a window title: what comes before ':', ' - ', '|' or '(' ("Terraria: Dig Peon, Dig!")."""
+    head = re.split(r"\s*(?::\s|\s[-–—|]\s|\(|\|)", str(title or ""), maxsplit=1)[0].strip()
+    return head if 2 <= len(head) <= 40 else ""
+
+
+def class_name(cls):
+    """A folder from a window class: org.gnome.Foo -> foo, Minecraft* 1.21 -> minecraft."""
+    c = str(cls or "")
+    if re.match(r"^[a-z]{2,}\.[a-z0-9_-]+\.", c, re.I):           # reverse DNS: keep the last part
+        c = c.rsplit(".", 1)[-1]
+    c = re.sub(r"[\s_*-]*v?\d+([._]\d+)*\w*$", "", c)             # a trailing version
+    return slug(c)
+
+
+def expand(path):
+    p = os.path.expandvars(os.path.expanduser(str(path).strip()))
+    return p if os.path.isabs(p) else os.path.join(HOME, p)
+
+
+def read(path, limit=-1):
+    try:
+        with open(path, "rb") as f:
+            return f.read(limit)
+    except OSError:
+        return b""
+
+
+def load_json(path, default):
+    try:
+        with open(path, encoding="utf-8") as f:
+            return json.load(f)
+    except (OSError, ValueError):
+        return default
+
+
+def settings():
+    s = load_json(SETTINGS, {})
+    return s if isinstance(s, dict) else {}
+
+
+def xdg_pictures():
+    try:
+        with open(os.path.join(CONFIG, "user-dirs.dirs"), encoding="utf-8") as f:
+            for line in f:
+                m = re.match(r'\s*XDG_PICTURES_DIR="(.*)"', line)
+                if m:
+                    p = m.group(1).replace("$HOME", HOME)
+                    if os.path.abspath(p) != os.path.abspath(HOME):
+                        return p
+    except OSError:
+        pass
+    return ""
+
+
+def default_root(conf):
+    d = str(conf.get("captureDir") or "").strip()
+    return expand(d) if d else os.path.join(HOME, "Pictures", "Screenshots")
+
+
+def format_name(fmt, when):
+    """The file name of a capture (the same as capture/shot.js fileName)."""
+    f = str(fmt or "").strip() or DEFAULT_NAME
+    t = time.localtime(when)
+    table = {"Y": "%04d" % t.tm_year, "m": "%02d" % t.tm_mon, "d": "%02d" % t.tm_mday, "H": "%02d" % t.tm_hour,
+             "M": "%02d" % t.tm_min, "S": "%02d" % t.tm_sec, "s": str(int(when)), "%": "%"}
+    table["F"] = "%s-%s-%s" % (table["Y"], table["m"], table["d"])
+    table["T"] = "%s-%s-%s" % (table["H"], table["M"], table["S"])
+    out = re.sub(r"%(.)", lambda m: table.get(m.group(1), m.group(0)), f)
+    out = re.sub(r"[/\x00-\x1f]", "-", out)
+    out = re.sub(r"^[.\s-]+", "", out).strip()
+    return out or format_name(DEFAULT_NAME, when)
+
+
+def name_pattern(fmt):
+    """A regular expression for the names format_name() writes with this format (plus "-N" and any extension)."""
+    f = str(fmt or "").strip() or DEFAULT_NAME
+    parts = {"Y": r"\d{4}", "m": r"\d{2}", "d": r"\d{2}", "H": r"\d{2}", "M": r"\d{2}", "S": r"\d{2}",
+             "s": r"\d{9,11}", "F": r"\d{4}-\d{2}-\d{2}", "T": r"\d{2}-\d{2}-\d{2}", "%": "%"}
+    out, i = "", 0
+    while i < len(f):
+        if f[i] == "%" and i + 1 < len(f):
+            out += parts.get(f[i + 1], re.escape(f[i:i + 2]))
+            i += 2
+        else:
+            out += re.escape("-" if f[i] == "/" else f[i])
+            i += 1
+    if not re.search(r"\\d", out):                 # a format without a date matches nothing safely
+        return re.compile(r"(?!)")
+    return re.compile(r"^" + out + r"(-\d+)?\.[A-Za-z0-9]+$")
+
+
+# names other screenshot tools write (only these, and the shell's own, are taken from the old folders)
+TOOL_NAMES = [
+    re.compile(r"^\d{8}_\d{2}h\d{2}m\d{2}s_grim\.png$"),
+    re.compile(r"^(screenshot|captura de tela|captura|screen ?shot|scrot|grim|grimblast|hyprshot|swappy|flameshot|"
+               r"spectacle|gamescope)[ _-].*\.(png|jpe?g|webp)$", re.I),
+]
+
+
+def unique(directory, base, ext):
+    f = os.path.join(directory, base + ext)
+    n = 1
+    while os.path.lexists(f):
+        f = os.path.join(directory, "%s-%d%s" % (base, n, ext))
+        n += 1
+    return f
+
+
+class Locked:
+    """flock on a file; timeout None = wait, a number = give up after it. .ok says whether it is held."""
+
+    def __init__(self, path, timeout=None):
+        self.path, self.timeout, self.fd, self.ok = path, timeout, None, False
+
+    def __enter__(self):
+        os.makedirs(os.path.dirname(self.path), exist_ok=True)
+        self.fd = os.open(self.path, os.O_RDWR | os.O_CREAT, 0o600)
+        end = time.monotonic() + (self.timeout or 0)
+        while True:
+            try:
+                fcntl.flock(self.fd, fcntl.LOCK_EX | (0 if self.timeout is None else fcntl.LOCK_NB))
+                self.ok = True
+                return self
+            except BlockingIOError:
+                if time.monotonic() >= end:
+                    return self
+                time.sleep(0.05)
+
+    def __exit__(self, *exc):
+        os.close(self.fd)
+
+
+def load_index():
+    d = load_json(INDEX, {})
+    if not isinstance(d, dict) or not isinstance(d.get("files"), dict):
+        d = {"version": 1, "files": {}}
+    return d
+
+
+def save_index(index):
+    os.makedirs(STATE, exist_ok=True)
+    tmp = INDEX + ".tmp"
+    with open(tmp, "w", encoding="utf-8") as f:
+        json.dump(index, f, ensure_ascii=False, indent=0, sort_keys=True)
+        f.flush()
+        os.fsync(f.fileno())
+    os.replace(tmp, INDEX)
+
+
+def prune(index, limit=20000):
+    files = index["files"]
+    if len(files) > limit:
+        for k in sorted(files, key=lambda k: files[k].get("taken", 0))[:len(files) - limit]:
+            del files[k]
+
+
+def journal(entries):
+    if not entries:
+        return
+    os.makedirs(STATE, exist_ok=True)
+    with open(JOURNAL, "a", encoding="utf-8") as f:
+        for e in entries:
+            f.write(json.dumps(e, ensure_ascii=False) + "\n")
+
+
+def read_journal():
+    out = []
+    for line in read(JOURNAL).decode("utf-8", "replace").splitlines():
+        try:
+            out.append(json.loads(line))
+        except ValueError:
+            continue
+    return out
+
+
+def sha256(path):
+    h = hashlib.sha256()
+    with open(path, "rb") as f:
+        for chunk in iter(lambda: f.read(1 << 20), b""):
+            h.update(chunk)
+    return h.hexdigest()
+
+
+# ── Hyprland and processes ──────────────────────────────────────────────────────────────────────────────────────────
+
+def hyprctl(what):
+    try:
+        out = subprocess.run(["hyprctl", "-j", what], capture_output=True, timeout=3, check=False).stdout
+        return json.loads(out or b"null")
+    except (OSError, ValueError, subprocess.SubprocessError):
+        return None
+
+
+def proc(pid):
+    """What /proc says about a process (missing fields are empty)."""
+    base = "/proc/%d/" % pid
+    try:
+        exe = os.readlink(base + "exe")
+    except OSError:
+        exe = ""
+    env = {}
+    for item in read(base + "environ").split(b"\0"):
+        k, _, v = item.partition(b"=")
+        if k in (b"SteamAppId", b"SteamGameId", b"STEAM_COMPAT_APP_ID"):
+            env[k.decode()] = v.decode(errors="replace")
+    m = re.match(r"^\d+ \(.*\) \S (\d+)", read(base + "stat").decode(errors="replace"), re.S)
+    return {"pid": pid, "comm": read(base + "comm").decode(errors="replace").strip(), "exe": exe,
+            "ppid": int(m.group(1)) if m else 0, "env": env,
+            "cmdline": [a.decode(errors="replace") for a in read(base + "cmdline").split(b"\0") if a]}
+
+
+def process_family(pid, depth=8, limit=200):
+    """([the window's process + its children when it is only a wrapper (gamescope, Wine)], [its ancestors])."""
+    if not pid or pid <= 0:
+        return [], []
+    me = proc(pid)
+    if not me["comm"]:
+        return [], []
+    up, p = [], me["ppid"]
+    for _ in range(depth):
+        if p <= 1:
+            break
+        a = proc(p)
+        if not a["comm"]:
+            break
+        up.append(a)
+        p = a["ppid"]
+    family = [me]
+    if WRAPPERS.search(me["exe"]) or WRAPPERS.search(me["comm"]) or WRAPPERS.search((me["cmdline"] or [""])[0]):
+        children = {}
+        try:
+            for d in os.listdir("/proc"):
+                if d.isdigit():
+                    m = re.match(r"^\d+ \(.*\) \S (\d+)", read("/proc/%s/stat" % d).decode(errors="replace"), re.S)
+                    if m:
+                        children.setdefault(int(m.group(1)), []).append(int(d))
+        except OSError:
+            pass
+        todo = list(children.get(pid, []))
+        while todo and len(family) < limit:
+            c = todo.pop(0)
+            family.append(proc(c))
+            todo.extend(children.get(c, []))
+    return family, up
+
+
+# ── Steam ───────────────────────────────────────────────────────────────────────────────────────────────────────────
+
+_steam = None
+
+
+def steam_apps():
+    """{appid: (name, installdir)} of what is installed in every Steam library (native and Flatpak Steam)."""
+    global _steam
+    if _steam is not None:
+        return _steam
+    _steam = {}
+    libs = []
+    for r in (os.path.join(HOME, ".local/share/Steam"), os.path.join(HOME, ".steam/steam"),
+              os.path.join(HOME, ".var/app/com.valvesoftware.Steam/.local/share/Steam")):
+        libs.append(r)
+        vdf = read(os.path.join(r, "steamapps", "libraryfolders.vdf")).decode(errors="replace")
+        libs.extend(p.replace("\\\\", "\\") for p in re.findall(r'"path"\s+"([^"]+)"', vdf))
+    seen = set()
+    for lib in libs:
+        sa = os.path.join(lib, "steamapps")
+        if not os.path.isdir(sa) or os.path.realpath(sa) in seen:
+            continue
+        seen.add(os.path.realpath(sa))
+        try:
+            names = os.listdir(sa)
+        except OSError:
+            continue
+        for f in names:
+            m = re.match(r"^appmanifest_(\d+)\.acf$", f)
+            if m:
+                text = read(os.path.join(sa, f), 65536).decode(errors="replace")
+                name = re.search(r'"name"\s+"([^"]*)"', text)
+                inst = re.search(r'"installdir"\s+"([^"]*)"', text)
+                _steam[int(m.group(1))] = (name.group(1) if name else "", inst.group(1) if inst else "")
+    return _steam
+
+
+def steam_folder(appid, title=""):
+    """(folder, weight) for a Steam app id: a known game, the library's name for it, the window title, the id."""
+    for k in KNOWN:
+        if appid in k["steam"]:
+            return k["folder"], 90
+    name = steam_apps().get(appid, ("", ""))[0]
+    if name:
+        return ("", 0) if STEAM_TOOLS.match(name) else (slug(name), 90)
+    t = slug(title_name(title))
+    return (t, 60) if t else ("steam-app-%d" % appid, 50)
+
+
+# ── evidence ────────────────────────────────────────────────────────────────────────────────────────────────────────
+
+def user_rules():
+    """~/.config/monolith/screenshot-rules.json:
+    {"rules": [{"folder": "minecraft", "class": "^Minecraft", "title": "...", "exe": "...", "name": "..."}],
+     "desktop": ["^obsidian$"]}
+    Each pattern is a regular expression (case ignored, a string or a list); "name" is matched against a file's
+    name and metadata (screenshots without a record); "desktop" lists window classes that always go to desktop."""
+    d = load_json(RULES_FILE, {})
+    rules, desktop = [], []
+    if isinstance(d, dict):
+        rules = [r for r in d.get("rules") or [] if isinstance(r, dict) and slug(r.get("folder", ""))]
+        desktop = [x for x in d.get("desktop") or [] if isinstance(x, str)]
+    return rules, desktop
+
+
+def matches(patterns, text):
+    if not text or not patterns:
+        return False
+    for p in [patterns] if isinstance(patterns, str) else patterns:
+        try:
+            if re.search(p, text, re.I):
+                return True
+        except (re.error, TypeError):
+            continue
+    return False
+
+
+def score(evidence):
+    """[(folder, weight, why)] -> (folder, weight, why): the heaviest folder when it is clear, desktop otherwise."""
+    best = {}
+    for folder, weight, why in evidence:
+        if folder and (folder not in best or weight > best[folder][0]):
+            best[folder] = (weight, why)
+    ranked = sorted(best.items(), key=lambda kv: -kv[1][0])
+    if not ranked:
+        return DESKTOP, 0, "no evidence"
+    top, (w, why) = ranked[0]
+    if w < THRESHOLD:
+        return DESKTOP, w, "uncertain (%s)" % why
+    if len(ranked) > 1 and ranked[1][1][0] >= w - MARGIN:
+        return DESKTOP, w, "contradictory (%s: %s / %s: %s)" % (top, why, ranked[1][0], ranked[1][1][1])
+    return top, w, why
+
+
+def window_evidence(client, by="games", whole=False):
+    """Evidence about the app of a Hyprland client (an entry of hyprctl -j clients). whole: the capture is that
+    window and only it (window mode), which counts as fullscreen: the app gets its own folder."""
+    ev = []
+    if not client:
+        return ev
+    cls = client.get("class") or client.get("initialClass") or ""
+    title = client.get("title") or client.get("initialTitle") or ""
+    rules, desktop_user = user_rules()
+    family, up = process_family(int(client.get("pid") or 0))
+    exes = [x for p in family for x in [p["exe"]] + p["cmdline"][:3] if x]
+    for r in rules:
+        if matches(r.get("class"), cls) or matches(r.get("title"), title) or any(matches(r.get("exe"), e) for e in exes):
+            ev.append((slug(r["folder"]), 100, "user rule"))
+    # Steam: the game's environment, Steam's launcher above it, its folder in a library
+    ids = []
+    for p in family:
+        for k in ("SteamAppId", "SteamGameId", "STEAM_COMPAT_APP_ID"):
+            v = p["env"].get(k, "")
+            if v.isdigit() and 0 < int(v) < 100000000:
+                ids.append((int(v), "Steam app %s (process environment)" % v))
+    for p in up:
+        for a in p["cmdline"]:
+            m = re.match(r"^AppId=(\d+)$", a)
+            if m:
+                ids.append((int(m.group(1)), "Steam app %s (Steam's launcher)" % m.group(1)))
+    m = re.match(r"^steam_app_(\d+)$", cls)
+    if m:
+        ids.append((int(m.group(1)), "Steam app %s (window class)" % m.group(1)))
+    for e in exes:
+        m = re.search(r"steamapps[/\\]common[/\\]([^/\\]+)", e)
+        if m:
+            for appid, (name, inst) in steam_apps().items():
+                if inst == m.group(1) and not STEAM_TOOLS.match(name):
+                    ids.append((appid, "Steam app %d (library folder)" % appid))
+    for appid, why in ids:
+        folder, w = steam_folder(appid, title)
+        if folder:
+            ev.append((folder, w, why))
+    for k in KNOWN:
+        if any(matches(k["exe"], e) for e in exes):
+            ev.append((k["folder"], 80, "process"))
+        if matches(k["cls"], cls):
+            ev.append((k["folder"], 75, "window class"))
+        if matches(k["title"], title):
+            ev.append((k["folder"], 55, "window title"))
+    desktop_app = matches(DESKTOP_APPS, cls) or matches(desktop_user, cls)
+    if desktop_app:
+        ev.append((DESKTOP, 100 if matches(desktop_user, cls) else 60, "desktop app (window class)"))
+    game = bool(ids) or any(GAME_LAUNCHERS.search(e) or e.lower().endswith(".exe") for e in exes) \
+        or any(GAME_LAUNCHERS.search(a) for p in up for a in p["cmdline"][:2])
+    if game and not desktop_app:
+        exe = next((e for e in exes if e.lower().endswith(".exe")), "")
+        stem = re.sub(r"(-win64-shipping|-win64|\.exe)$", "", os.path.basename(exe.replace("\\", "/")), flags=re.I)
+        name = slug(title_name(title)) or slug(stem)
+        if name:
+            ev.append((name, 45, "game (Wine / Proton / launcher)"))
+    if not desktop_app and (client.get("fullscreen") or whole or by == "apps"):
+        n = class_name(cls)
+        if n:
+            ev.append((n, 40, "fullscreen app" if client.get("fullscreen")
+                       else "window capture (window class)" if whole else "app (window class)"))
+    return ev
+
+
+def text_evidence(text):
+    """Evidence from a file's name and metadata (a screenshot without a record)."""
+    ev = []
+    if not text:
+        return ev
+    rules, _ = user_rules()
+    for r in rules:
+        if matches(r.get("name"), text):
+            ev.append((slug(r["folder"]), 100, "user rule (file name / metadata)"))
+    words = lambda s: r"(?<![a-z0-9])%s(?![a-z0-9])" % s.replace("-", r"[\s_.-]*")
+    for k in KNOWN:
+        if re.search(words(k["folder"]), text, re.I):
+            ev.append((k["folder"], 50, "file name / metadata"))
+    for name, _inst in steam_apps().values():
+        s = slug(name)
+        if len(s) >= 5 and not STEAM_TOOLS.match(name) and re.search(words(s), text, re.I):
+            ev.append((s, 50, "file name / metadata (Steam library)"))
+    return ev
+
+
+# ── capture: which window a capture shows ───────────────────────────────────────────────────────────────────────────
+
+def mbox(m):
+    """A monitor's box in layout pixels (scale and rotation applied)."""
+    scale = float(m.get("scale") or 1)
+    w, h = m.get("width", 0) / scale, m.get("height", 0) / scale
+    if int(m.get("transform") or 0) % 2:
+        w, h = h, w
+    return (m.get("x", 0), m.get("y", 0), w, h)
+
+
+def stacking(clients, monitor):
+    """The clients visible on a monitor, topmost first (special workspace, fullscreen, floating, focus order)."""
+    ws = {(monitor.get("activeWorkspace") or {}).get("id"), (monitor.get("specialWorkspace") or {}).get("id")}
+    ws -= {None, 0}
+    vis = [c for c in clients or [] if c.get("mapped", True) and not c.get("hidden") and c.get("at") and c.get("size")
+           and (c.get("workspace") or {}).get("id") in ws and c["size"][0] > 0]
+    vis.sort(key=lambda c: (0 if c["workspace"]["id"] < 0 else 1, 0 if c.get("fullscreen") else 1,
+                            0 if c.get("floating") else 1, c.get("focusHistoryID", 10 ** 6)))
+    return vis
+
+
+def coverage(rect, clients, n=24):
+    """{address: the share of rect where that client is on top}, sampled on an n x n grid."""
+    x, y, w, h = rect
+    count = {}
+    for i in range(n):
+        for j in range(n):
+            px, py = x + (i + 0.5) * w / n, y + (j + 0.5) * h / n
+            for c in clients:
+                (cx, cy), (cw, ch) = c["at"], c["size"]
+                if cx <= px < cx + cw and cy <= py < cy + ch:
+                    count[c["address"]] = count.get(c["address"], 0) + 1
+                    break
+    return {a: v / float(n * n) for a, v in count.items()}
+
+
+def target_window(kind, rect, monitor_name, address):
+    """(client or None, why) for a capture."""
+    clients, monitors = hyprctl("clients"), hyprctl("monitors")
+    if not isinstance(clients, list) or not isinstance(monitors, list) or not monitors:
+        return None, "Hyprland not reachable"
+    if address:
+        for c in clients:
+            if c.get("address") == address:
+                return c, "the window picked"
+    mon = next((m for m in monitors if m.get("name") == monitor_name), None) if monitor_name else None
+    if mon is None and rect:
+        cx, cy = rect[0] + rect[2] / 2.0, rect[1] + rect[3] / 2.0
+        for m in monitors:
+            x, y, w, h = mbox(m)
+            if x <= cx < x + w and y <= cy < y + h:
+                mon = m
+    if mon is None:
+        mon = next((m for m in monitors if m.get("focused")), monitors[0])
+    vis = stacking(clients, mon)
+    if kind == "screen" or not rect:
+        full = [c for c in vis if c.get("fullscreen")]
+        if full:
+            return full[0], "the fullscreen window"
+        rect, need, what = mbox(mon), 0.9, "the window filling the screen"
+    else:
+        need, what = 0.6, "the window on top in most of the region"
+    cov = coverage(rect, vis)
+    if cov:
+        addr, share = max(cov.items(), key=lambda kv: kv[1])
+        if share >= need:
+            return next(c for c in vis if c["address"] == addr), "%s (%d %%)" % (what, round(share * 100))
+        return None, "no single window (%d %% at most)" % round(share * 100)
+    return None, "no window (the desktop)"
+
+
+def classify_capture(kind, rect, monitor, address, by):
+    client, target = target_window(kind, rect, monitor, address)
+    # a window captured on its own counts as fullscreen (the window picked; a region in window mode does not)
+    ev = window_evidence(client, by, whole=kind == "window" and bool(address) and client is not None
+                         and client.get("address") == address)
+    folder, weight, why = score(ev)
+    return {"folder": folder, "confidence": weight, "why": why if client else target, "target": target,
+            "class": (client or {}).get("class", ""), "evidence": [list(e) for e in ev]}
+
+
+# ── files without a record: what their header says ──────────────────────────────────────────────────────────────────
+
+def stamp(y, mo, d, h=0, mi=0, s=0, utc=False):
+    try:
+        t = datetime.datetime(y, mo, d, h, mi, s, tzinfo=datetime.timezone.utc if utc else None).timestamp()
+        return t if 946684800 <= t <= time.time() + 86400 else None      # 2000 .. tomorrow
+    except (ValueError, OverflowError, OSError):
+        return None
+
+
+def image_info(path):
+    """{'w', 'h', 'text', 'time'} from the header of a PNG or a JPEG (no pixel is decoded)."""
+    info = {"w": 0, "h": 0, "text": "", "time": None}
+    data = read(path, 1 << 20)
+    texts = []
+    if data[:8] == b"\x89PNG\r\n\x1a\n":
+        i = 8
+        while i + 8 <= len(data):
+            n, typ = struct.unpack(">I4s", data[i:i + 8])
+            body = data[i + 8:i + 8 + n]
+            if typ == b"IHDR" and len(body) >= 8:
+                info["w"], info["h"] = struct.unpack(">II", body[:8])
+            elif typ == b"tEXt":
+                k, _, v = body.partition(b"\0")
+                texts.append("%s %s" % (k.decode("latin-1"), v.decode("latin-1")))
+            elif typ in (b"zTXt", b"iTXt"):
+                k, _, rest = body.partition(b"\0")
+                try:
+                    if typ == b"zTXt":
+                        v = zlib.decompress(rest[1:])
+                    else:                          # flag, method, language \0, translated keyword \0, text
+                        flag, rest = rest[:1], rest[2:]
+                        v = rest.split(b"\0", 2)[-1]
+                        v = zlib.decompress(v) if flag == b"\x01" else v
+                    texts.append("%s %s" % (k.decode("latin-1"), v.decode("utf-8", "replace")))
+                except zlib.error:
+                    pass
+            elif typ == b"tIME" and len(body) == 7:
+                info["time"] = stamp(*struct.unpack(">HBBBBB", body), utc=True)
+            elif typ in (b"IDAT", b"IEND"):
+                break
+            i += 12 + n
+    elif data[:2] == b"\xff\xd8":
+        i = 2
+        while i + 4 <= len(data) and data[i] == 0xFF:
+            marker = data[i + 1]
+            n = struct.unpack(">H", data[i + 2:i + 4])[0]
+            seg = data[i + 4:i + 2 + n]
+            if marker in (0xC0, 0xC1, 0xC2) and len(seg) >= 5:
+                info["h"], info["w"] = struct.unpack(">HH", seg[1:5])
+            elif marker == 0xFE:
+                texts.append(seg.decode("utf-8", "replace"))
+            elif marker == 0xE1 and seg[:4] == b"Exif":
+                texts.extend(s.decode("ascii") for s in re.findall(rb"[\x20-\x7e]{4,}", seg))
+                m = re.search(rb"(\d{4}):(\d{2}):(\d{2}) (\d{2}):(\d{2}):(\d{2})", seg)
+                if m:
+                    info["time"] = stamp(*[int(x) for x in m.groups()])
+            elif marker == 0xDA or n < 2:
+                break
+            i += 2 + n
+    info["text"] = " ".join(texts)[:4000]
+    return info
+
+
+def name_time(name):
+    """The date and time in a file name, when there is one."""
+    m = re.search(r"(\d{4})-(\d{2})-(\d{2})[_ T.-]+(?:at )?(\d{2})[-:h._](\d{2})[-:m._](\d{2})", name) \
+        or re.search(r"(?<!\d)(\d{4})(\d{2})(\d{2})[_-]?(\d{2})h?(\d{2})m?(\d{2})s?(?!\d)", name)
+    if m:
+        return stamp(*[int(x) for x in m.groups()])
+    m = re.search(r"(?<!\d)(1[5-9]\d{8})(?!\d)", name)
+    return float(m.group(1)) if m else None
+
+
+def taken(path, info):
+    """When a screenshot was taken: its name, its metadata, else when it was last written."""
+    t = name_time(os.path.basename(path)) or info.get("time")
+    if t:
+        return t
+    try:
+        return os.stat(path).st_mtime
+    except OSError:
+        return time.time()
+
+
+def screen_sizes():
+    sizes = set()
+    for m in hyprctl("monitors") or []:
+        sizes |= {(m.get("width", 0), m.get("height", 0)), (m.get("height", 0), m.get("width", 0))}
+    return sizes
+
+
+# ── moving, never replacing ─────────────────────────────────────────────────────────────────────────────────────────
+
+def move(src, directory, base, ext, digest):
+    """Moves src to a free name in directory without ever replacing a file; returns the new path."""
+    os.makedirs(directory, exist_ok=True)
+    for _ in range(1000):
+        dst = unique(directory, base, ext)
+        try:
+            os.link(src, dst)                       # atomic, and it fails if dst exists
+            os.unlink(src)
+            return dst
+        except FileExistsError:
+            continue
+        except OSError as e:
+            if e.errno == errno.EXDEV:
+                return copy_move(src, directory, base, ext, digest)
+            if e.errno not in (errno.EPERM, errno.ENOTSUP, errno.EOPNOTSUPP, errno.EMLINK, errno.EACCES):
+                raise
+            if os.path.lexists(dst):
+                continue
+            os.rename(src, dst)                     # a file system without hard links
+            return dst
+    raise OSError(errno.EEXIST, "no free name", directory)
+
+
+def copy_move(src, directory, base, ext, digest):
+    """Another file system: copy, check the copy, and only then remove the original."""
+    tmp = os.path.join(directory, ".%s%s.part" % (base, ext))
+    shutil.copy2(src, tmp)
+    with open(tmp, "rb") as f:
+        os.fsync(f.fileno())
+    if sha256(tmp) != digest:
+        os.unlink(tmp)
+        raise OSError(errno.EIO, "the copy differs from the original", src)
+    while True:
+        dst = unique(directory, base, ext)
+        try:
+            os.link(tmp, dst)
+            break
+        except FileExistsError:
+            continue
+    os.unlink(tmp)
+    os.unlink(src)
+    return dst
+
+
+# ── commands ────────────────────────────────────────────────────────────────────────────────────────────────────────
+
+def parse_rect(a):
+    if a.rect:
+        try:
+            x, y, w, h = [float(v) for v in a.rect.split(",")]
+            return (x, y, w, h) if w > 0 and h > 0 else None
+        except ValueError:
+            return None
+    m = re.match(r"^\s*(-?\d+),(-?\d+)\s+(\d+)x(\d+)", a.geometry or "")       # slurp: "X,Y WxH"
+    return tuple(float(v) for v in m.groups()) if m else None
+
+
+def options(a, conf):
+    """(root, sort, by, split): what the caller passed; the shell's settings for what it did not."""
+    explicit = getattr(a, "root", None) is not None
+    root = expand(a.root) if explicit else default_root(conf)
+    if getattr(a, "no_sort", False):
+        sort = False
+    else:
+        sort = explicit or conf.get("captureSort", True) is not False
+    by = getattr(a, "by", None) or ("games" if explicit else str(conf.get("captureSortBy") or "games"))
+    split = getattr(a, "split_kind", False) or (not explicit and conf.get("captureSortKind") is True)
+    return root, sort, by, split
+
+
+def cmd_path(a):
+    conf = settings()
+    root, sort, by, split = options(a, conf)
+    kind = a.kind if a.kind in KINDS else "region"
+    ext = "." + (a.ext or "png").lstrip(".")
+    base = re.sub(r"[/\x00-\x1f]", "-", a.name or "").lstrip(". ") or format_name(conf.get("captureName"), time.time())
+    if sort:
+        c = classify_capture(kind, parse_rect(a), a.monitor, a.address, by)
+    else:
+        c = {"folder": "", "confidence": 0, "why": "sorting off", "class": ""}
+    directory = os.path.join(root, c["folder"], kind if split and c["folder"] else "").rstrip("/")
+    os.makedirs(directory, exist_ok=True)
+    path = unique(directory, base, ext)
+    with Locked(LOCK, timeout=1.5) as lk:          # a capture never waits long for a sort in progress
+        if lk.ok:
+            index = load_index()
+            index["files"][path] = {"folder": c["folder"], "kind": kind, "why": c["why"], "class": c["class"],
+                                    "confidence": c["confidence"], "source": "capture", "taken": int(time.time())}
+            prune(index)
+            save_index(index)
+    print(path, end="")
+    return 0
+
+
+def cmd_classify(a):
+    c = classify_capture(a.kind if a.kind in KINDS else "region", parse_rect(a), a.monitor, a.address, a.by or "games")
+    print(json.dumps(c, ensure_ascii=False, indent=2))
+    return 0
+
+
+def scan(root):
+    """(images at the top of root, images in its subfolders); _duplicates and hidden entries are left out."""
+    top, inside = [], []
+    try:
+        entries = list(os.scandir(root))
+    except OSError:
+        return top, inside
+    for e in entries:
+        if e.name.startswith("."):
+            continue
+        if e.is_file(follow_symlinks=False) and os.path.splitext(e.name)[1].lower() in IMAGES:
+            top.append(e.path)
+        elif e.is_dir(follow_symlinks=False) and e.name != DUPLICATES:
+            for dirpath, dirs, files in os.walk(e.path):
+                dirs[:] = [d for d in dirs if not d.startswith(".")]
+                inside += [os.path.join(dirpath, f) for f in files
+                           if not f.startswith(".") and os.path.splitext(f)[1].lower() in IMAGES]
+    return top, inside
+
+
+def legacy_strays(root, conf):
+    """Screenshots at the top of the old places, ~/Pictures and the XDG pictures folder (screenshot names only)."""
+    pats = [name_pattern(conf.get("captureName")), name_pattern(DEFAULT_NAME)] + TOOL_NAMES
+    out, seen = [], set()
+    rootr = os.path.realpath(root)
+    for d in (os.path.join(HOME, "Pictures"), xdg_pictures()):
+        if not d or not os.path.isdir(d):
+            continue
+        dr = os.path.realpath(d)
+        if dr in seen or dr == rootr or dr.startswith(rootr + os.sep):
+            continue
+        seen.add(dr)
+        for e in os.scandir(d):
+            if (e.is_file(follow_symlinks=False) and os.path.splitext(e.name)[1].lower() in IMAGES
+                    and any(p.match(e.name) for p in pats)):
+                out.append(e.path)
+    return out
+
+
+def digest_of(path, st, cache):
+    """SHA-256 of a file, reusing the index's value while its size and mtime are the same."""
+    rec = cache.get(path) or {}
+    if rec.get("size") == st.st_size and rec.get("mtime") == st.st_mtime_ns and rec.get("sha256"):
+        return rec["sha256"]
+    return sha256(path)
+
+
+def cmd_sort(a):
+    conf = settings()
+    with Locked(SORT_LOCK, timeout=0) as free:
+        if not free.ok:
+            return report(a, {"moved": 0, "duplicates": 0, "busy": True})
+        return sort_now(a, conf, *options(a, conf))
+
+
+def sort_now(a, conf, root, sort, by, split):
+    now = time.time()
+    run = datetime.datetime.now().strftime("%Y%m%d-%H%M%S") + "-%d" % os.getpid()
+    cache = load_index()["files"]
+    top, inside = scan(root)
+    # with sorting off the top of the folder is where screenshots belong: only the old places are emptied into it
+    strays = (top if sort else []) + legacy_strays(root, conf)
+    # what the subfolders hold, by content; the oldest of identical files is the one that stays
+    stats, by_hash = {}, {}
+    for p in inside:
+        try:
+            st = os.stat(p)
+            stats[p] = (st, digest_of(p, st, cache))
+        except OSError:
+            continue
+    for p in sorted(stats, key=lambda p: (stats[p][0].st_mtime, p)):
+        by_hash.setdefault(stats[p][1], []).append(p)
+    sizes = None
+    plan = []                                      # (src, target folder, base, ext, sha256, why, kind, stat)
+    for p in sorted(strays, key=os.path.basename):
+        try:
+            st = os.stat(p)
+        except OSError:
+            continue
+        if st.st_size == 0 or now - st.st_mtime < a.settle:
+            continue                               # still being written, or just taken
+        d = digest_of(p, st, cache)
+        info = image_info(p)
+        stem, ext = os.path.splitext(os.path.basename(p))
+        base = format_name(conf.get("captureName"), taken(p, info))
+        if name_time(stem) is None:               # keep what a name without a date said
+            base = "%s_%s" % (base, slug(stem, 60) or "image")
+        if d in by_hash:
+            plan.append((p, DUPLICATES, base, ext.lower(), d, "duplicate of " + by_hash[d][0], "", st))
+            continue
+        rec = cache.get(p) or {}
+        kind = rec.get("kind", "")
+        if not sort:
+            folder, why = "", "sorting off"
+        elif rec.get("source") == "capture" and rec.get("folder"):
+            folder, why = rec["folder"], "recorded at capture: " + rec.get("why", "")
+        else:
+            folder, _w, why = score(text_evidence(stem + " " + info["text"]))
+            if not kind and info["w"]:
+                sizes = screen_sizes() if sizes is None else sizes
+                kind = "screen" if (info["w"], info["h"]) in sizes else ""
+        target = os.path.join(folder, kind if split and folder and kind else "").rstrip("/")
+        plan.append((p, target, base, ext.lower(), d, why, kind, st))
+        by_hash.setdefault(d, []).append(os.path.join(root, target, base + ext.lower()))
+    # identical files in the subfolders: the newer copies are set aside (never deleted)
+    for d, paths in by_hash.items():
+        for p in paths[1:]:
+            if p in stats and now - stats[p][0].st_mtime >= a.settle:
+                b, e = os.path.splitext(os.path.basename(p))
+                plan.append((p, DUPLICATES, b, e, d, "duplicate of " + paths[0], "", stats[p][0]))
+    if a.dry_run:
+        for p, target, base, ext, _d, why, _k, _st in plan:
+            print("%s -> %s  (%s)" % (p, os.path.join(root, target, base + ext), why))
+        return report(a, {"moved": sum(1 for x in plan if x[1] != DUPLICATES),
+                          "duplicates": sum(1 for x in plan if x[1] == DUPLICATES), "dry_run": True})
+    moved, dups, errors, entries, folders = 0, 0, [], [], {}
+    with Locked(LOCK):
+        index = load_index()
+        files = index["files"]
+        for p, target, base, ext, d, why, kind, st in plan:
+            try:
+                cur = os.stat(p)
+                if cur.st_size != st.st_size or cur.st_mtime_ns != st.st_mtime_ns:
+                    continue                       # it changed meanwhile: next time
+                dst = move(p, os.path.join(root, target).rstrip("/"), base, ext, d)
+            except OSError as e:
+                errors.append("%s: %s" % (p, e.strerror or e))
+                continue
+            rec = files.pop(p, {})
+            rec.update({"folder": target.split("/")[0], "kind": kind or rec.get("kind", ""), "why": why,
+                        "source": rec.get("source") or "sorted", "sha256": d, "size": st.st_size,
+                        "mtime": st.st_mtime_ns, "taken": rec.get("taken") or int(st.st_mtime)})
+            files[dst] = rec
+            entries.append({"run": run, "time": int(now), "from": p, "to": dst, "why": why})
+            if target == DUPLICATES:
+                dups += 1
+            else:
+                moved += 1
+                folders[target.split("/")[0] or "."] = folders.get(target.split("/")[0] or ".", 0) + 1
+        for p, (st, d) in stats.items():            # the hashes of what stayed (the next run reads them back)
+            if os.path.exists(p):
+                files.setdefault(p, {}).update({"sha256": d, "size": st.st_size, "mtime": st.st_mtime_ns})
+        for p in [p for p in files if not os.path.lexists(p)]:
+            del files[p]                           # deleted by the user: forgotten
+        prune(index)
+        save_index(index)
+        journal(entries)
+    return report(a, {"moved": moved, "duplicates": dups, "folders": folders, "errors": errors,
+                      "run": run if entries else "", "root": root})
+
+
+def report(a, r):
+    if getattr(a, "json", False):
+        print(json.dumps(r, ensure_ascii=False))
+    elif r.get("busy"):
+        print("another sort is running")
+    else:
+        print("%s%d moved, %d duplicate(s) set aside" % ("(dry run) " if r.get("dry_run") else "",
+                                                         r.get("moved", 0), r.get("duplicates", 0)))
+        for f, n in sorted((r.get("folders") or {}).items()):
+            print("  %s: %d" % (f, n))
+        for e in r.get("errors") or []:
+            print("  error: " + e, file=sys.stderr)
+    return 1 if r.get("errors") else 0
+
+
+def cmd_undo(a):
+    entries = read_journal()
+    undone_moves = {(e.get("from"), e.get("to")) for e in entries if e.get("undone")}
+    runs = [e["run"] for e in entries if e.get("run") not in (None, "manual") and not e.get("undone")
+            and (e.get("to"), e.get("from")) not in undone_moves]
+    if not runs:
+        r = {"undone": 0, "errors": [], "run": ""}
+    else:
+        last = runs[-1]
+        todo = [e for e in entries if e.get("run") == last and not e.get("undone")
+                and (e.get("to"), e.get("from")) not in undone_moves]
+        back, errors = [], []
+        with Locked(LOCK):
+            index = load_index()
+            for e in reversed(todo):
+                src, dst = e.get("to", ""), e.get("from", "")
+                if not os.path.isfile(src):
+                    errors.append("%s: gone" % src)
+                    continue
+                if os.path.lexists(dst):
+                    errors.append("%s: %s is taken" % (src, dst))
+                    continue
+                try:
+                    b, ext = os.path.splitext(os.path.basename(dst))
+                    got = move(src, os.path.dirname(dst), b, ext, sha256(src))
+                except OSError as ex:
+                    errors.append("%s: %s" % (src, ex.strerror or ex))
+                    continue
+                index["files"][got] = index["files"].pop(src, {})
+                back.append({"run": last, "undone": True, "time": int(time.time()), "from": src, "to": got})
+                try:
+                    os.rmdir(os.path.dirname(src))   # a folder the sort made and that is empty again
+                except OSError:
+                    pass
+            save_index(index)
+            journal(back)
+        r = {"undone": len(back), "errors": errors, "run": last}
+    if a.json:
+        print(json.dumps(r, ensure_ascii=False))
+    else:
+        print("put back %d file(s)%s" % (r["undone"], " of run " + r["run"] if r["run"] else ""))
+        for e in r["errors"]:
+            print("  not put back: " + e, file=sys.stderr)
+    return 1 if r["errors"] else 0
+
+
+def cmd_move(a):
+    src = os.path.abspath(a.file)
+    folder = slug(a.folder)
+    if not os.path.isfile(src) or not folder:
+        print("monolith-shots: no such file, or an empty folder name", file=sys.stderr)
+        return 2
+    root = expand(a.root) if a.root else default_root(settings())
+    with Locked(LOCK):
+        index = load_index()
+        b, ext = os.path.splitext(os.path.basename(src))
+        dst = move(src, os.path.join(root, folder), b, ext, sha256(src))
+        rec = index["files"].pop(src, {})
+        rec.update({"folder": folder, "why": "moved by hand", "source": "manual"})
+        index["files"][dst] = rec
+        save_index(index)
+        journal([{"run": "manual", "time": int(time.time()), "from": src, "to": dst, "why": "moved by hand"}])
+    print(dst)
+    return 0
+
+
+def cmd_status(a):
+    conf = settings()
+    root = expand(a.root) if a.root else default_root(conf)
+    top, inside = scan(root)
+    folders = {}
+    for p in inside:
+        rel = os.path.relpath(p, root).split(os.sep)[0]
+        folders[rel] = folders.get(rel, 0) + 1
+    try:
+        dup = len([f for f in os.listdir(os.path.join(root, DUPLICATES)) if not f.startswith(".")])
+    except OSError:
+        dup = 0
+    runs = [e for e in read_journal() if e.get("run") not in (None, "manual") and not e.get("undone")]
+    r = {"root": root, "folders": folders, "unsorted": len(top) + len(legacy_strays(root, conf)),
+         "duplicates": dup, "last_run": runs[-1]["run"] if runs else ""}
+    if a.json:
+        print(json.dumps(r, ensure_ascii=False))
+    else:
+        print(root)
+        for f, n in sorted(folders.items()):
+            print("  %-28s %d" % (f, n))
+        print("  not sorted yet: %d   set aside as duplicates: %d   last sort: %s"
+              % (r["unsorted"], dup, r["last_run"] or "-"))
+    return 0
+
+
+def cmd_explain(a):
+    p = os.path.abspath(a.file)
+    rec = load_index()["files"].get(p)
+    if not rec or not rec.get("why"):
+        for e in reversed(read_journal()):
+            if e.get("to") == p:
+                rec = dict(rec or {}, why=e.get("why"), moved_from=e.get("from"))
+                break
+    print(json.dumps(rec or {"why": "no record (put there by hand, or before monolith-shots)"},
+                     ensure_ascii=False, indent=2))
+    return 0
+
+
+def main(argv=None):
+    ap = argparse.ArgumentParser(prog="monolith-shots", description="Sorts MONOLITH's screenshots by app.")
+    sub = ap.add_subparsers(dest="cmd", required=True)
+
+    def capture_args(p):
+        p.add_argument("--kind", default="region", help="region | window | screen")
+        p.add_argument("--rect", help="X,Y,W,H in layout pixels")
+        p.add_argument("--geometry", help='slurp\'s "X,Y WxH"')
+        p.add_argument("--monitor", default="")
+        p.add_argument("--address", default="", help="the window (hyprctl clients' address)")
+        p.add_argument("--by", choices=("games", "apps"), help="own folders for games (and fullscreen apps) or all apps")
+
+    def sort_args(p):
+        p.add_argument("--root")
+        p.add_argument("--split-kind", action="store_true", help="<folder>/<region|window|screen>/")
+        p.add_argument("--no-sort", action="store_true", help="everything at the top of the folder")
+
+    p = sub.add_parser("path", help="a free path for a capture about to be written")
+    capture_args(p)
+    sort_args(p)
+    p.add_argument("--name")
+    p.add_argument("--ext", default="png")
+    p = sub.add_parser("classify", help="what `path` would decide now, with the evidence")
+    capture_args(p)
+    p = sub.add_parser("sort", help="file stray screenshots, set duplicates aside")
+    sort_args(p)
+    p.add_argument("--by", choices=("games", "apps"))
+    p.add_argument("--settle", type=float, default=30, help="leave files younger than this (seconds)")
+    p.add_argument("--dry-run", action="store_true")
+    p.add_argument("--json", action="store_true")
+    p = sub.add_parser("undo", help="put back what the last sort moved")
+    p.add_argument("--json", action="store_true")
+    p = sub.add_parser("move", help="file one screenshot by hand")
+    p.add_argument("file")
+    p.add_argument("folder")
+    p.add_argument("--root")
+    p = sub.add_parser("status")
+    p.add_argument("--root")
+    p.add_argument("--json", action="store_true")
+    p = sub.add_parser("explain", help="why a file is where it is")
+    p.add_argument("file")
+    a = ap.parse_args(argv)
+    return {"path": cmd_path, "classify": cmd_classify, "sort": cmd_sort, "undo": cmd_undo, "move": cmd_move,
+            "status": cmd_status, "explain": cmd_explain}[a.cmd](a)
+
+
+if __name__ == "__main__":
+    try:
+        sys.exit(main())
+    except KeyboardInterrupt:
+        sys.exit(130)
+    except BrokenPipeError:
+        sys.exit(0)

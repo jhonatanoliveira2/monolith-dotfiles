@@ -66,7 +66,7 @@ branch antiga? [Atualizar a partir de uma branch antiga](docs/migracao.md).
 
 | Atalho | Ação |
 |---|---|
-| `SUPER + Delete` | Captura do monitor em foco (salva em `~/Pictures` e copiada) |
+| `SUPER + Delete` | Captura do monitor em foco (salva em `~/Pictures/Screenshots/<jogo ou app>` e copiada) |
 | `SUPER + SHIFT + Delete` | Captura de uma área |
 | `SUPER + R` | Iniciar / parar a gravação da tela (`~/Videos`) |
 

@@ -345,7 +345,8 @@ check "loads without QML errors" no_qml_errors
 [[ $(result crop) == 13,6,126,1434 && $(result grim) == '1930,20 300x200' && $(result gsr) == 300x200+1930+20 ]] && ok "selection -> frame pixels (scale 1.25, kept inside), grim / recorder geometry" || ko "selection geometry [$(result crop) $(result grim) $(result gsr)]"
 [[ $(result rect) == '{"x":10,"y":5,"width":40,"height":35}' && $(result clampOut) == 0 && $(result hex) == '#FF08AB' ]] && ok "drag rectangle, clamping, colour hex" || ko "drag rectangle, clamping, colour hex [$(result rect) $(result hex)]"
 [[ $(result dur) == '1:05|1:02:05|0:00' && $(result next) == 3,0 ]] && ok "recording time, mode cycling" || ko "recording time, mode cycling [$(result dur) $(result next)]"
-[[ $(result pictures) == "$HOME_DIR/Imagens" && $(result videos) == "$HOME_DIR/Videos" ]] && ok "folders: XDG pictures, else ~/Videos" || ko "folders [$(result pictures) $(result videos)]"
+[[ $(result pictures) == "$HOME_DIR/Pictures/Screenshots" && $(result videos) == "$HOME_DIR/Videos" ]] && ok "folders: ~/Pictures/Screenshots (not the XDG pictures folder), else ~/Videos" || ko "folders [$(result pictures) $(result videos)]"
+[[ $(result kinds) == window,window,screen && $(result kindsRegion) == region,screen ]] && ok "monolith-shots --kind: a window picked is a window capture even filling the monitor" || ko "monolith-shots --kind [$(result kinds) | $(result kindsRegion)]"
 [[ $(result recording) == false ]] && ok "no recorder running: not recording" || ko "no recorder running: not recording"
 # the crop is exact: 5 x 4 pixels from 3,2, colours untouched (PNG read with the standard library)
 crop_exact() {

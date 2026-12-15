@@ -212,13 +212,58 @@ region|window|screen|record` does too. The screen freezes (grim takes the frame)
   stop); `SUPER + R` again stops; a card shows the video. It picks the GPU that drives the monitor (a sleeping
   dedicated GPU is not woken). If it does not start, a notification shows its error (log in
   `$XDG_RUNTIME_DIR/monolith-capture/rec.log`).
-- **Settings > Capture**: screenshot folder (empty = the XDG pictures folder, else `~/Pictures`), file name
+- **Settings > Capture**: screenshot folder (empty = `~/Pictures/Screenshots`), file name
   (`%Y %m %d %H %M %S`, `%F`, `%T`), copy to the clipboard, sound on capture (freedesktop's `screen-capture`
   sound with `pw-play`, when the sound theme is installed), freeze the screen while selecting, preview card time
-  (0 = no card); recording folder (empty = the XDG videos folder, else `~/Videos`), audio (none, output,
+  (0 = no card); sorting (below); recording folder (empty = the XDG videos folder, else `~/Videos`), audio (none, output,
   microphone, both), frames per second, quality, cursor, codec.
-- **Without the shell** the same keys keep the old flow: `grim` + `slurp`, saved in the XDG pictures folder, and
-  `hypr/scripts/toggle-gsr.sh` for recording (same pid file, so either one stops what the other started).
+- **Without the shell** the same keys keep the old flow: `grim` + `slurp`, saved where `monolith-shots` says (below;
+  `~/Pictures/Screenshots` without it), and `hypr/scripts/toggle-gsr.sh` for recording (same pid file, so either one
+  stops what the other started).
+
+### Screenshots sorted by game / app
+
+`~/.local/bin/monolith-shots` (Python, standard library only) files every screenshot in a subfolder of the
+screenshot folder: one per game, `desktop/` for the rest (browsers, terminals, windows, the desktop, and anything
+uncertain), for example `~/Pictures/Screenshots/rocket-league/`, `terraria/`, `desktop/`. A folder is created the
+first time a new game is seen.
+
+- **Decided before the file is written**: the shell (and the bindings without the shell) ask `monolith-shots path`
+  for the path, so a new screenshot is never moved afterwards (the card, the editor and the clipboard keep it). The
+  card shows the folder (`region · rocket-league · 15:30`).
+- **Which window**: the one picked in window mode; in a region, the window on top in at least 60 % of it; in screen
+  mode, the fullscreen window, or one on top in 90 % of the monitor. Anything else is `desktop`. A window
+  captured in window mode counts as fullscreen: its app gets its own folder (`mpv/`, `discord/`), unless it is a
+  browser, terminal, file manager or editor (`desktop`).
+- **Several signals, weighted** (the strongest wins; a close runner-up from another folder is a contradiction and
+  goes to `desktop`, so does anything below the threshold): your rules (100); the Steam app id, from the game's
+  environment (`SteamAppId`), Steam's launcher (`reaper … AppId=N`) or its folder under `steamapps/common`, named
+  from the library's manifest (90); the process (executable, command line) against the known games (80); the
+  window class (75); desktop apps by class (60, to `desktop`); the window title (55); a game run through Wine /
+  Proton / gamescope / Lutris / Heroic, named after its title or executable (45); a fullscreen app or a
+  window captured in window mode, named after its class (40). Rocket League and Terraria (and tModLoader) are known on any store. A gamescope or Wine window is
+  looked up through its child processes.
+- **Your rules**: `~/.config/monolith/screenshot-rules.json`, regular expressions (case ignored):
+  `{"rules": [{"folder": "minecraft", "class": "^Minecraft"}, {"folder": "osu", "exe": "osu!"}], "desktop":
+  ["^obsidian$"]}` (`class`, `title`, `exe`, and `name` for the file name / metadata of old screenshots).
+- **Old and loose screenshots**: `monolith-shots sort` files the images left at the top of the folder and the
+  screenshots at the top of `~/Pictures` and of the XDG pictures folder (only names a screenshot tool writes: the
+  shell's format, grim's, "Screenshot…", "Captura de tela…"), with standard names (the file-name format applied to
+  the date in the name, the metadata, or the file's date; a name without a date is kept after it). Those have no
+  record of the window, so only their name and metadata (PNG text, EXIF) can place them; otherwise `desktop`. The
+  image's size against the monitors tells a full screen. It runs once per session (20 s after the shell starts), a
+  moment after each capture, and from Settings > Capture; files younger than 30 s are left alone.
+- **Duplicates**: identical files (SHA-256) are not kept twice: the newer copy goes to `_duplicates/` for you to
+  check. Nothing is ever deleted or re-encoded; a move to another file system is copied, verified and only then
+  removed. A file already in a subfolder is never moved again (move one by hand and it stays there).
+- **Transparent and reversible**: every move is in `~/.local/state/monolith/screenshots/moves.jsonl`;
+  `monolith-shots undo` (or *Undo the last sort* in Settings) puts the last run back. `monolith-shots status` lists
+  the folders, `explain <file>` says why a file is where it is, `classify` shows the decision for the screen right
+  now with its evidence, `move <file> <folder>` corrects one, `sort --dry-run` shows what would move. Window titles
+  are never stored.
+- **Settings > Capture > Screenshot sorting**: sort by game / app (off = everything at the top of the folder, and
+  nothing is moved on its own), own folders for *games, fullscreen apps and windows* or *every app*, split by kind
+  (`<folder>/region|window|screen/`), sort now, undo, open the folder.
 
 ## Clipboard history
 

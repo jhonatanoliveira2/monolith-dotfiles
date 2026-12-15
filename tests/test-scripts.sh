@@ -332,6 +332,140 @@ check "the item limit is passed to cliphist" test "$(items)" = 2
 mkdir -p "$TMP/noclip" && ln -sf "$(command -v cat)" "$TMP/noclip/cat"
 check "without cliphist: nothing to do, no error" bash -c "printf x | env -i PATH='$TMP/noclip' HOME='$ch' '$BASH' '$C' store && env -i PATH='$TMP/noclip' HOME='$ch' '$BASH' '$C' watch"
 
+echo "== monolith-shots (screenshots sorted by game / app; fake hyprctl and Steam library, real processes)"
+SHOT="$ROOT/configs/.local/bin/monolith-shots"
+SH_="$TMP/shots"; SB="$SH_/bin"; sh_home="$SH_/home"; SR="$sh_home/Pictures/Screenshots"
+mkdir -p "$SB" "$sh_home/.config" "$sh_home/.local/share/Steam/steamapps"
+cat >"$SB/hyprctl" <<'SH'
+#!/usr/bin/env bash
+[[ -e $SHOTS_FAKE/down ]] && exit 1
+case $2 in clients) cat "$SHOTS_FAKE/clients.json" ;; monitors) cat "$SHOTS_FAKE/monitors.json" ;; esac
+SH
+chmod +x "$SB/hyprctl"
+printf '[{"name":"DP-1","x":0,"y":0,"width":1920,"height":1080,"scale":1,"transform":0,"focused":true,"activeWorkspace":{"id":1},"specialWorkspace":{"id":0}}]' >"$SH_/monitors.json"
+printf '"AppState"\n{\n\t"appid"\t\t"105600"\n\t"name"\t\t"Terraria"\n\t"installdir"\t\t"Terraria"\n}\n' >"$sh_home/.local/share/Steam/steamapps/appmanifest_105600.acf"
+printf '"AppState"\n{\n\t"appid"\t\t"999"\n\t"name"\t\t"Hollow Knight: Silksong"\n\t"installdir"\t\t"Silksong"\n}\n' >"$sh_home/.local/share/Steam/steamapps/appmanifest_999.acf"
+printf '"AppState"\n{\n\t"appid"\t\t"1493710"\n\t"name"\t\t"Proton Experimental"\n\t"installdir"\t\t"Proton - Experimental"\n}\n' >"$sh_home/.local/share/Steam/steamapps/appmanifest_1493710.acf"
+# real processes for /proc: a Steam game (its environment), a native Terraria, gamescope with a game inside, a plain app
+SLEEP=$(command -v sleep)
+env SteamAppId=252950 "$SLEEP" 300 & p_rl=$!
+cp "$SLEEP" "$SH_/Terraria.bin.x86_64"
+"$SH_/Terraria.bin.x86_64" 300 & p_tr=$!
+env SteamAppId=999 "$SLEEP" 300 & p_new=$!
+env SteamAppId=1493710 "$SLEEP" 300 & p_proton=$!
+# a copy of bash named gamescope: /proc shows it as gamescope, as the real one (a script would show bash)
+cp "$BASH" "$SH_/gamescope"
+"$SH_/gamescope" -c "env SteamAppId=105600 '$SLEEP' 300 & wait" & p_gs=$!
+"$SLEEP" 300 & p_app=$!
+stop_shots() { pkill -P "$p_gs" 2>/dev/null; kill "$p_rl" "$p_tr" "$p_new" "$p_proton" "$p_gs" "$p_app" 2>/dev/null; }
+trap 'stop_shots; rm -rf "$TMP"' EXIT
+sleep 0.3
+win() { # win <address> <pid> <class> <title> <x> <y> <w> <h> [fullscreen]
+    printf '{"address":"%s","pid":%s,"class":"%s","title":"%s","at":[%s,%s],"size":[%s,%s],"fullscreen":%s,"floating":false,"mapped":true,"hidden":false,"workspace":{"id":1},"focusHistoryID":0}' "${@:1:8}" "${9:-0}"
+}
+clients() { local IFS=,; printf '[%s]' "$*" >"$SH_/clients.json"; }
+shots() { env -u XDG_STATE_HOME -u XDG_CONFIG_HOME HOME="$sh_home" SHOTS_FAKE="$SH_" PATH="$SB:$PATH" python3 -I "$SHOT" "$@"; }
+folder() { local p; p=$(shots path --root "$SR" --name shot "$@"); p=${p#"$SR"/}; printf '%s' "${p%/*}"; }
+
+clients "$(win 0x1 "$p_rl" x-game 'Rocket League (64-bit, DX11, Cooked)' 0 0 1920 1080 1)"
+is "a fullscreen Steam game (SteamAppId of its process): its own folder" "$(folder --kind screen --monitor DP-1)" "rocket-league"
+check "... the folder is created" test -d "$SR/rocket-league"
+f=$(shots path --root "$SR" --name shot --kind screen --monitor DP-1)
+is "a free name" "${f##*/}" "shot.png"
+touch "$f"
+is "a name already taken gets -1" "$(shots path --root "$SR" --name shot --kind screen --monitor DP-1)" "$SR/rocket-league/shot-1.png"
+is "split by kind: <folder>/<kind>/" "$(folder --kind screen --monitor DP-1 --split-kind)" "rocket-league/screen"
+is "sorting off: the top of the folder" "$(shots path --root "$SR" --name top --kind screen --no-sort)" "$SR/top.png"
+check "the index says why (and keeps no window title)" bash -c "grep -q 'Steam app 252950' '$sh_home/.local/state/monolith/screenshots/index.json' && ! grep -q 'Cooked' '$sh_home/.local/state/monolith/screenshots/index.json'"
+
+clients "$(win 0x2 "$p_tr" Terraria.bin.x86_64 'Terraria: Dig Peon, Dig!' 100 100 800 600)"
+is "window mode, native Terraria (process + title): terraria" "$(folder --kind window --address 0x2)" "terraria"
+clients "$(win 0x3 "$p_new" steam_app_999 'Hollow Knight Silksong' 0 0 1920 1080 1)"
+is "a game seen for the first time: a folder named from the Steam library" "$(folder --kind screen)" "hollow-knight-silksong"
+clients "$(win 0x4 "$p_gs" gamescope 'gamescope' 0 0 1920 1080 1)"
+is "gamescope: the game is found among its children" "$(folder --kind screen)" "terraria"
+clients "$(win 0x5 "$p_proton" steam_proton 'x' 0 0 1920 1080 0)"
+is "Proton's own app id is not a game" "$(folder --kind screen)" "desktop"
+clients "$(win 0x6 "$p_app" firefox 'Rocket League - Wikipedia' 0 0 1920 1080 1)"
+is "a fullscreen browser is desktop (even with a game in its title)" "$(folder --kind screen)" "desktop"
+clients "$(win 0x1 "$p_rl" x-game 'Rocket League' 0 0 1500 1080)" "$(win 0x6 "$p_app" firefox 'web' 1500 0 420 1080)"
+is "a region mostly over the game: the game" "$(folder --kind region --rect 100,100,800,600)" "rocket-league"
+is "a region half over each window: desktop" "$(folder --kind region --rect 1100,100,800,600)" "desktop"
+is "slurp's geometry works too" "$(folder --kind region --geometry '100,100 800x600')" "rocket-league"
+clients "$(win 0x2 "$p_tr" RocketLeague 'x' 0 0 1920 1080 1)"
+is "contradictory evidence (Terraria's process, Rocket League's class): desktop" "$(folder --kind screen)" "desktop"
+clients "$(win 0x7 "$p_app" mpv 'video.mkv' 0 0 1920 1080 1)"
+is "a fullscreen app: named after its class" "$(folder --kind screen)" "mpv"
+clients "$(win 0x7 "$p_app" mpv 'video.mkv' 0 0 1920 1080 0)"
+is "the same app in a window: desktop" "$(folder --kind screen)" "desktop"
+is "... its own folder with --by apps" "$(folder --kind screen --by apps)" "mpv"
+clients "$(win 0x7 "$p_app" mpv 'video.mkv' 100 100 800 600 0)" "$(win 0x6 "$p_app" firefox 'web' 1000 100 800 600 0)"
+is "a window captured in window mode counts as fullscreen: its app's folder" "$(folder --kind window --address 0x7)" "mpv"
+is "... split by kind: <app>/window/" "$(folder --kind window --address 0x7 --split-kind)" "mpv/window"
+is "... a browser window stays desktop" "$(folder --kind window --address 0x6)" "desktop"
+is "... a region over the same window stays desktop" "$(folder --kind region --rect 150,150,500,400)" "desktop"
+is "... a window that is gone: desktop" "$(folder --kind window --address 0x99)" "desktop"
+clients "$(win 0x8 "$p_app" 'Minecraft* 1.21.4' 'Minecraft' 0 0 1920 1080 0)"
+mkdir -p "$sh_home/.config/monolith"
+printf '{"rules": [{"folder": "Minecraft", "class": "^minecraft"}]}' >"$sh_home/.config/monolith/screenshot-rules.json"
+is "a user rule wins" "$(folder --kind screen)" "minecraft"
+rm -f "$sh_home/.config/monolith/screenshot-rules.json"
+clients
+is "only the desktop: desktop" "$(folder --kind screen)" "desktop"
+touch "$SH_/down"
+is "Hyprland not reachable: desktop" "$(folder --kind screen)" "desktop"
+rm -f "$SH_/down"
+stop_shots
+
+# sorting old and loose screenshots
+png() { # png <file> <seed> [text]: a 1x1 PNG, with a tEXt chunk when text is given
+    python3 -I - "$@" <<'PY'
+import struct, sys, zlib
+f, seed = sys.argv[1], int(sys.argv[2]); text = sys.argv[3] if len(sys.argv) > 3 else ""
+def chunk(t, b): return struct.pack(">I", len(b)) + t + b + struct.pack(">I", zlib.crc32(t + b) & 0xffffffff)
+out = b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", struct.pack(">IIBBBBB", 1, 1, 8, 2, 0, 0, 0))
+if text: out += chunk(b"tEXt", b"Title\0" + text.encode())
+out += chunk(b"IDAT", zlib.compress(bytes([0, seed % 256, seed // 256 % 256, 7]))) + chunk(b"IEND", b"")
+open(f, "wb").write(out)
+PY
+}
+rm -rf "$SR" "$sh_home/.local/state"
+mkdir -p "$SR/terraria" "$sh_home/Imagens"
+printf 'XDG_PICTURES_DIR="$HOME/Imagens"\n' >"$sh_home/.config/user-dirs.dirs"
+png "$sh_home/Pictures/2026-11-11_00-41-03.png" 1
+png "$sh_home/Pictures/family.png" 2
+png "$sh_home/Imagens/20261201_10h10m10s_grim.png" 3
+png "$SR/meme.png" 4
+png "$SR/2026-10-01_12-00-00.png" 5 "Rocket League replay"
+png "$SR/terraria/a.png" 6; png "$SR/terraria/b.png" 6; png "$SR/copy.png" 6
+png "$SR/new.png" 7
+touch -d '2026-12-01 12:00' "$SR"/*.png "$sh_home/Pictures"/*.png "$sh_home/Imagens"/*.png "$SR/terraria/a.png"
+touch -d '2026-12-02 12:00' "$SR/terraria/b.png"
+touch "$SR/new.png"
+out=$(shots sort --root "$SR" --json)
+is "sort: 4 filed, 2 duplicates set aside" "$(jq -c '[.moved, .duplicates]' <<<"$out")" "[4,2]"
+check "the shell's old name in ~/Pictures: desktop, same name" test -f "$SR/desktop/2026-11-11_00-41-03.png"
+check "grim's name in the XDG pictures folder: standard name" test -f "$SR/desktop/2026-12-01_10-10-10.png"
+check "a picture that is not a screenshot stays in ~/Pictures" test -f "$sh_home/Pictures/family.png"
+check "a name without a date keeps it after the date" test -f "$SR/desktop/2026-12-01_12-00-00_meme.png"
+check "the PNG's metadata names the game" test -f "$SR/rocket-league/2026-10-01_12-00-00.png"
+check "a loose copy of a sorted file goes to _duplicates" test -f "$SR/_duplicates/2026-12-01_12-00-00_copy.png"
+check "of two identical sorted files the older stays" bash -c "test -f '$SR/terraria/a.png' && test -f '$SR/_duplicates/b.png' && test ! -e '$SR/terraria/b.png'"
+check "a file just written is left alone" test -f "$SR/new.png"
+is "nothing was deleted (9 images before, 9 after)" "$(find "$sh_home" -name '*.png' | wc -l)" "9"
+is "a second sort moves nothing" "$(shots sort --root "$SR" --json | jq -c '[.moved, .duplicates]')" "[0,0]"
+check "explain says why" bash -c "env -u XDG_STATE_HOME HOME='$sh_home' python3 -I '$SHOT' explain '$SR/rocket-league/2026-10-01_12-00-00.png' | grep -q 'file name / metadata'"
+is "status counts the folders" "$(shots status --root "$SR" --json | jq -c '[.folders.desktop, .folders.terraria, .duplicates]')" "[3,1,2]"
+is "undo puts the last run back" "$(shots undo --json | jq .undone)" "6"
+check "... to the old places and names" bash -c "test -f '$sh_home/Pictures/2026-11-11_00-41-03.png' && test -f '$sh_home/Imagens/20261201_10h10m10s_grim.png' && test -f '$SR/meme.png' && test -f '$SR/terraria/b.png'"
+check "... and the folders it made, empty again, are gone" test ! -e "$SR/rocket-league"
+is "a second undo has nothing left" "$(shots undo --json | jq .undone)" "0"
+is "sorting off: the old places go to the top of the folder, loose files stay" "$(shots sort --root "$SR" --no-sort --json | jq -c '[.moved, (.folders | keys)]')" '[2,["."]]'
+check "... the old name in the folder itself" test -f "$SR/2026-11-11_00-41-03.png"
+check "move files one by hand, and a sort leaves it" bash -c "f=\$(env -u XDG_STATE_HOME -u XDG_CONFIG_HOME HOME='$sh_home' PATH='$SB:$PATH' SHOTS_FAKE='$SH_' python3 -I '$SHOT' move '$SR/meme.png' terraria) && test -f \"\$f\" && env -u XDG_STATE_HOME -u XDG_CONFIG_HOME HOME='$sh_home' PATH='$SB:$PATH' SHOTS_FAKE='$SH_' python3 -I '$SHOT' sort --root '$SR' >/dev/null && test -f \"\$f\""
+check "the journal lists every move" test "$(wc -l <"$sh_home/.local/state/monolith/screenshots/moves.jsonl")" -ge 17
+check "the settings' folder without --root" bash -c "mkdir -p '$sh_home/.local/state/quickshell-monolith' && printf '{\"captureDir\": \"~/Shots\"}' >'$sh_home/.local/state/quickshell-monolith/settings.json' && env -u XDG_STATE_HOME -u XDG_CONFIG_HOME HOME='$sh_home' PATH='$SB:$PATH' SHOTS_FAKE='$SH_' python3 -I '$SHOT' path --name x --kind screen | grep -qx '$sh_home/Shots/desktop/x.png'"
+
 echo
 printf 'passed: %s   failed: %s\n' "$PASS" "$FAIL"
 (( FAIL == 0 ))

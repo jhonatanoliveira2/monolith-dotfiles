@@ -66,6 +66,7 @@ network-manager-applet      # nm-connection-editor ("Advanced" in the network me
 blueman                     # "Manager" button of the Bluetooth menu (blueman-manager)
 bluez                       # bluetoothd (bluetooth.service, enabled by the installer): the Bluetooth stack
 bluez-utils                 # bluetoothctl: pairing agent of the Quickshell Bluetooth menu (PIN / passkey prompts)
+python                      # monolith-shots: sorts the screenshots by game / app (standard library only)
 python-gobject              # monolith-bt-reconnect: reconnects paired devices after boot / resume (D-Bus via Gio)
 curl                        # Quickshell cover cache, YouTube Music API and update check
 udisks2                     # disk health (SMART / NVMe wear) in Settings > Storage

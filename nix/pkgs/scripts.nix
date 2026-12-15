@@ -6,6 +6,7 @@
   stdenvNoCC,
   makeWrapper,
   bash,
+  python3,
   coreutils,
   findutils,
   gnugrep,
@@ -48,12 +49,15 @@ stdenvNoCC.mkDerivation {
   version = "1";
   src = lib.cleanSource ../../configs/.local/bin;
   nativeBuildInputs = [ makeWrapper ];
-  buildInputs = [ bash ];
+  buildInputs = [
+    bash
+    python3 # monolith-shots (standard library only)
+  ];
   dontConfigure = true;
   dontBuild = true;
   installPhase = ''
     runHook preInstall
-    for f in monolith-theme monolith-vscode wallpaper-menu; do
+    for f in monolith-shots monolith-theme monolith-vscode wallpaper-menu; do
       install -Dm755 "$f" "$out/bin/$f"
     done
     patchShebangs --host $out/bin
@@ -63,7 +67,7 @@ stdenvNoCC.mkDerivation {
     runHook postInstall
   '';
   meta = {
-    description = "MONOLITH Shell helpers: wallpaper picker backend, palette generator, VS Code theming";
+    description = "MONOLITH Shell helpers: wallpaper picker backend, palette generator, VS Code theming, screenshot sorting";
     license = lib.licenses.mit;
     platforms = lib.platforms.linux;
   };

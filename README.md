@@ -66,7 +66,7 @@ Both installers ask for the theme: **default** or **Nothing** (LEDs and dot matr
 
 | Keybind | Action |
 |---|---|
-| `SUPER + Delete` | Screenshot of the focused monitor (saved to `~/Pictures` and copied) |
+| `SUPER + Delete` | Screenshot of the focused monitor (saved to `~/Pictures/Screenshots/<game or app>` and copied) |
 | `SUPER + SHIFT + Delete` | Screenshot of an area |
 | `SUPER + R` | Start / stop a screen recording (`~/Videos`) |
 

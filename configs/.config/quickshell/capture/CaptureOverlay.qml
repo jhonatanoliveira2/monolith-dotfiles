@@ -52,17 +52,18 @@ PanelWindow {
         if (saving) return
         const r = sel.width > 2 && sel.height > 2 ? sel : full
         const isFull = r.width >= width && r.height >= height
+        const address = Capture.mode === 1 && hover ? hover.address : ""     // monolith-shots files it by this window
         if (rec) { Capture.fire(r, true, isFull, false); return }
-        if (Shot.delays[Capture.delay] > 0 || !frozen || iw <= 0) { Capture.fire(r, false, isFull, edit); return }
+        if (Shot.delays[Capture.delay] > 0 || !frozen || iw <= 0) { Capture.fire(r, false, isFull, edit, address); return }
         saving = true
         const c = Shot.cropPixels(r, k, iw, ih)
         Capture.reserve(path => {
-            if (path === "") { saving = false; Capture.fire(r, false, isFull, edit); return }
-            cropper.job = { path: path, rect: r, crop: c, edit: edit }
+            if (path === "") { saving = false; Capture.fire(r, false, isFull, edit, address); return }
+            cropper.job = { path: path, rect: r, crop: c, edit: edit, address: address }
             cropImg.source = ""
             cropImg.sourceClipRect = Qt.rect(c.x, c.y, c.width, c.height)
             cropImg.source = win.src
-        })
+        }, r, isFull, address)
     }
 
     // the crop, behind the frame: grabbed at its own size once it has loaded
@@ -85,7 +86,7 @@ PanelWindow {
             cropper.grabToImage(res => {
                 const ok = res.saveToFile(j.path)
                 win.saving = false
-                if (!ok) { Capture.fire(j.rect, false, false, j.edit); return }
+                if (!ok) { Capture.fire(j.rect, false, false, j.edit, j.address); return }
                 Capture.close()
                 Capture.saved(j.path, j.rect, j.crop.width, j.crop.height, j.edit)
             }, Qt.size(j.crop.width, j.crop.height))

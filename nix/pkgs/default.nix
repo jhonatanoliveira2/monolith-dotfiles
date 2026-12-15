@@ -11,7 +11,7 @@ in
 rec {
   # the Quickshell configuration (configs/.config/quickshell), linked as ~/.config/quickshell
   shell = callPackage ./shell.nix { };
-  # ~/.local/bin helpers (wallpaper-menu, monolith-theme, monolith-vscode) with their tools on PATH
+  # ~/.local/bin helpers (wallpaper-menu, monolith-theme, monolith-vscode, monolith-shots) with their tools on PATH
   scripts = callPackage ./scripts.nix { inherit dotmatrix; };
   # Bluetooth auto-reconnect, a user service of the NixOS module (monolith.bluetooth.autoReconnect)
   bt-reconnect = callPackage ./bt-reconnect.nix { };
