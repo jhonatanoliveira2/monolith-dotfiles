@@ -64,7 +64,7 @@ MenuWindow {
     readonly property var page: {
         const list = opener && opener.children ? opener.children.values : []
         const p = TrayJs.arrange(list, !level)
-        const title = level ? TrayJs.clean(level.text) : item ? TrayJs.clean(item.title) || item.id : ""
+        const title = level ? TrayJs.clean(level.text) : item ? TrayJs.appName(item.title, item.tooltipTitle, item.id) : ""
         const note = p.note ? TrayJs.clean(p.note.text) : ""
         // icons and check marks get a column only when a clickable entry has one
         const lead = p.rows.reduce((w, e) => e.enabled && !e.isSeparator ? Math.max(w, leadOf(e)) : w, 0)

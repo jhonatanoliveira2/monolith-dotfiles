@@ -586,6 +586,7 @@ trexpect theme "default" default "the default theme is on"
 tray_common default
 trexpect clean "Quit|Exit|Save & exit|Salvar & sair|R&D|AT&T|my_file|_x|a b|Save As & go" default "shortcut marks removed, real & and _ kept"
 trexpect meter "Limite de 5 horas/0/|Semanal · todos os modelos/16/reinicia em 23 de dez., 9:00|no|no|X/100/|no|no|no|A: B/7/|no|no" default "only '<label>: <0-100>%[ · detail]' is a meter"
+trexpect names "Steam|Claude|Claude|my_app|_status_icon_1" default "the app's name: its title, its tooltip, or the id without Chromium's _status_icon_N"
 trexpect lift "A: 1%,B: 2%,-,Show,-,Quit|Pro" default "an info block moves up, its only plain text to the header"
 trexpect liftTwo "Pro,x,A: 1%,-,Show,-,Quit|" default "two plain texts stay in the block"
 trexpect liftFirst "A: 1%,-,Quit|" default "a block that is already first stays"

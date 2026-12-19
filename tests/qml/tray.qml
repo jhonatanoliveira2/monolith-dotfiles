@@ -60,6 +60,8 @@ ShellRoot {
             say("clean", ["&Quit", "E&xit", "Save && exit", "Salvar & sair", "R&D", "AT&T", "my_file", "_x", "a\nb", "Save &As && go"].map(TrayJs.clean).join("|"))
             say("meter", ["Limite de 5 horas: 0%", "Semanal · todos os modelos: 16% · reinicia em 23 de dez., 9:00", "Plano Pro", "Volume 50%",
                           "X: 100%", "X: 101%", "X: 5.5%", "X:5%", "A: B: 7%", "X: 5% left", ": 5%"].map(m).join("|"))
+            say("names", TrayJs.appName ? [["Steam", "3 new", "steam"], ["", "Claude", "Claude_status_icon_1"], ["", "", "Claude_status_icon_1"], [" ", "", "my_app"],
+                                           ["", "", "_status_icon_1"]].map(n => TrayJs.appName(n[0], n[1], n[2])).join("|") : "")
             say("lift", names(["Show", "-", "!Pro", "!A: 1%", "!B: 2%", "-", "Quit"], true))
             say("liftTwo", names(["Show", "-", "!Pro", "!x", "!A: 1%", "-", "Quit"], true))
             say("liftFirst", names(["!A: 1%", "-", "Quit"], true))

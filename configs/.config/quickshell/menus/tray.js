@@ -20,6 +20,12 @@ function clean(text) {
 function isWord(c) { return !!c && (/[0-9]/.test(c) || c.toLowerCase() !== c.toUpperCase()) }
 function isCapital(c) { return isWord(c) && c === c.toUpperCase() }
 
+// The app's name for the header: its title, else its tooltip's, else the id without the "_status_icon_1" that
+// Chromium (and so every Electron app) adds to it.
+function appName(title, tooltip, id) {
+    return clean(title) || clean(tooltip) || String(id || "").replace(/(.)_status_icon_\d+$/, "$1")
+}
+
 // "<label>: <N>%" or "<label>: <N>% · <detail>", N from 0 to 100 -> { label, pct, detail }; anything else -> null
 function meter(text) {
     var m = /^(.+?): (\d{1,2}|100)%(?: · (.+))?$/.exec(clean(text))
