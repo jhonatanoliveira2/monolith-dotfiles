@@ -24,7 +24,7 @@ Singleton {
         { id: "wifi", icon: Theme.glyph.wifi, label: () => "Wi-Fi", when: () => Net.hasWifi, get: () => Net.wifiEnabled, set: c => Net.setWifi(c) },
         { id: "bluetooth", icon: Theme.glyph.btOn, label: () => "Bluetooth", when: () => Bt.present, get: () => Bt.enabled, set: c => Bt.setEnabled(c) },
         { id: "dnd", icon: Theme.glyph.bellOff, label: () => Strings.t("dnd"), get: () => Settings.dnd, set: c => Settings.dnd = c },
-        { id: "keepAwake", icon: Theme.glyph.power, label: () => Strings.t("keepAwake"), get: () => Settings.keepAwake, set: c => Settings.keepAwake = c },
+        { id: "keepAwake", icon: Theme.g(0xf0f4), label: () => Strings.t("keepAwake"), get: () => Settings.keepAwake, set: c => Settings.keepAwake = c },
         { id: "darkMode", icon: Theme.glyph.moon, label: () => Strings.t("darkMode"), get: () => Sys.darkMode, set: c => Sys.setDark(c) },
         { id: "batterySaver", icon: Theme.glyph.saver, label: () => Strings.t("batSaver"), when: () => Battery.present, get: () => Settings.batterySaver, set: c => Settings.batterySaver = c },
         { id: "touchpad", icon: Theme.g(0xf245), label: () => "Touchpad", when: () => Battery.present, get: () => Settings.touchpadEnabled, set: c => Sys.setTouchpad(c) }
@@ -39,7 +39,7 @@ Singleton {
         { id: "gtkTheme", icon: Theme.g(0xf1fc), label: "gtkTheme", run: () => launch(["nwg-look"]) },
         { id: "launcher", icon: Theme.g(0xf135), label: "launcher", run: () => Popups.toggleOverlay("launcher") },
         { id: "reloadHypr", icon: Theme.glyph.refresh, label: "reloadHypr", run: () => Sys.reloadHyprland() },
-        { id: "reloadShell", icon: Theme.glyph.refresh, label: "reloadShell", run: () => Quickshell.reload(true) }
+        { id: "reloadShell", icon: Theme.glyph.window, label: "reloadShell", run: () => Quickshell.reload(true) }
     ]
     readonly property var shortcuts: {
         const saved = Settings.quickShortcuts
@@ -50,7 +50,7 @@ Singleton {
     readonly property var sessionCatalog: [
         { id: "lock", icon: Theme.glyph.lock, run: () => { Popups.close(); Sys.lock() } },
         { id: "suspend", icon: Theme.glyph.sleep, run: () => { Popups.close(); Sys.suspend() } },
-        { id: "hibernate", icon: Theme.glyph.sleep, confirm: true, run: () => { Popups.close(); Quickshell.execDetached(["systemctl", "hibernate"]) } },
+        { id: "hibernate", icon: Theme.g(0xf0717), confirm: true, run: () => { Popups.close(); Quickshell.execDetached(["systemctl", "hibernate"]) } },
         { id: "logout", icon: Theme.glyph.out, confirm: true, run: () => Sys.logout() },
         { id: "reboot", icon: Theme.glyph.reboot, confirm: true, run: () => Sys.reboot() },
         { id: "poweroff", icon: Theme.glyph.power, confirm: true, run: () => Sys.poweroff() }
