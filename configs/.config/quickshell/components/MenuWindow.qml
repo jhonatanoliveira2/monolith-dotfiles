@@ -15,6 +15,7 @@ PanelWindow {
     property int panelWidth: 340
     property int maxHeight: 640
     property bool hoverScroll: false   // full scrollbar that shows on hover instead of the thin indicator
+    property bool ready: true          // false: open, but its content has not arrived yet, so nothing is shown
     property bool hoverKeep: false     // opened by hovering (center menu): stays while hovered, closes on leave
     readonly property string screenName: bar ? bar.screenName : ""
     readonly property int screenW: bar && bar.screen ? bar.screen.width : 1920
@@ -42,8 +43,9 @@ PanelWindow {
     // `entered` flips right after creation so the open animation runs (menus are created on demand)
     property bool entered: false
     Component.onCompleted: { entered = true; grab.active = shown && (!hoverKeep || Popups.pinned) }
-    readonly property bool shown: entered && Popups.current === menu && screenName !== "" && Popups.screenName === screenName
+    readonly property bool shown: entered && ready && Popups.current === menu && screenName !== "" && Popups.screenName === screenName
     readonly property int pad: 8
+    function scrollTop() { bodyFlick.contentY = 0 }
 
     visible: shown || panel.opacity > 0.01
     color: "transparent"

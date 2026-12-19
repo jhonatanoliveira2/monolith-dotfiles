@@ -32,9 +32,17 @@ run_harness() {
     chmod 700 "$h/run"
     cp "$ROOT/tests/qml/$name.qml" "$h/shell/shell.qml"
     local d
-    for d in core services components scripts dash lock capture clip widgets; do ln -s "$SHELL_DIR/$d" "$h/shell/$d"; done
+    for d in core services components scripts dash lock capture clip widgets menus modules; do ln -s "$SHELL_DIR/$d" "$h/shell/$d"; done
     # RUN_PREP=<function>: fills the runtime dir before the shell starts (e.g. a recorder already running)
     [[ -n ${RUN_PREP:-} ]] && "$RUN_PREP" "$h/run"
+    # STUB_MENU=1: MenuWindow becomes a plain Item (a layer-shell window has no offscreen backend), so a menu's
+    # inline components can be built
+    if [[ -n ${STUB_MENU:-} ]]; then
+        rm "$h/shell/components"; mkdir "$h/shell/components"
+        local f
+        for f in "$SHELL_DIR"/components/*; do [[ ${f##*/} == MenuWindow.qml ]] || ln -s "$f" "$h/shell/components/"; done
+        printf 'import QtQuick\nItem { id: w; property string menu; property var bar; property string screenName; property bool ready: true; readonly property int pad: 8; function scrollTop() {} property int panelWidth: 340; default property Component contentComponent; readonly property Item content: body.item; Loader { id: body; width: w.panelWidth - 16; sourceComponent: w.contentComponent } }\n' >"$h/shell/components/MenuWindow.qml"
+    fi
     LOG="$h/log"
     env -i PATH="$PATH" HOME="${HOME_DIR:-$h/home}" XDG_RUNTIME_DIR="$h/run" LANG=C.UTF-8 QT_QPA_PLATFORM=offscreen \
         DBUS_SYSTEM_BUS_ADDRESS=unix:path=/nonexistent "$@" \
@@ -474,6 +482,74 @@ expect resize "256x104,0" "the S preset still works"
 check "widgets: settings.json was written in the new format" jq -e '[.widgets[] | select(.type != "gone") | has("size")] | any | not' "$STATE/settings.json"
 check "widgets: settings.json keeps the unknown type" jq -e '.widgets | map(.uid) | index("u9") != null' "$STATE/settings.json"
 check "widgets: settings.json has the changed size" jq -e '.widgets[0].w == 720 and .widgets[0].h == 88' "$STATE/settings.json"
+
+echo "== tray menu: texts, order, meters, submenus and a menu that changes (fake tray apps on a private bus)"
+if python3 -c 'import gi; gi.require_version("Gio", "2.0")' 2>/dev/null; then
+tray_files() {
+    TRAYDIR="$TMP/tray-$RANDOM"; mkdir -p "$TRAYDIR"; cp "$ROOT/tests/fake-tray.py" "$TRAYDIR/"
+    cat >"$TRAYDIR/one.json" <<'JSON'
+[{"delay": 60}, {"label": "Show"}, {"type": "separator"}, {"label": "Plan", "enabled": false},
+ {"label": "Five hours: 1%", "enabled": false}, {"label": "Weekly: 16% · resets on 23 Dec, 9:00", "enabled": false},
+ {"type": "separator"}, {"label": "Quota", "enabled": false}, {"label": "Dark", "toggle-type": "checkmark", "toggle-state": 1},
+ {"label": "More", "children": [{"label": "Alpha"}, {"label": "Deeper", "children": [{"label": "Bottom"}]}]},
+ {"type": "separator"}, {"label": "_Quit"}, {"type": "separator"}]
+JSON
+    printf '[{"label": "Volume 50%%", "enabled": false}, {"label": "A very long entry that goes on and on, well past the widest panel"}]\n' >"$TRAYDIR/two.json"
+    printf '[{"label": "Fresh"}]\n' >"$TRAYDIR/one-b.json"
+    printf '[]\n' >"$TRAYDIR/empty.json"
+}
+trexpect() { [[ $(result "$1") == "$2" ]] && ok "tray menu ($3): $4" || ko "tray menu ($3): $4 (got '$(result "$1")', want '$2')"; }
+tray_common() {
+    check "tray menu ($1): loads without QML errors" no_qml_errors
+    trexpect root "Five hours: 1%,Weekly: 16% · resets on 23 Dec, 9:00,-,Show,-,Quota,Dark,More,-,Quit|First app|Plan" "$1" "the info block first, its plain text in the header, no stray separators"
+    trexpect kinds "meter,meter,separator,item,separator,item,item,item,separator,item" "$1" "what each entry is drawn as"
+    trexpect size "true/true" "$1" "300 to 380 px wide, as tall as its rows"
+}
+new_home; tray_files
+STUB_MENU=1 run_harness tray MONOLITH_TEST_TRAY="$TRAYDIR"
+trexpect theme "default" default "the default theme is on"
+tray_common default
+trexpect clean "Quit|Exit|Save & exit|Salvar & sair|R&D|AT&T|my_file|_x|a b|Save As & go" default "shortcut marks removed, real & and _ kept"
+trexpect meter "Limite de 5 horas/0/|Semanal · todos os modelos/16/reinicia em 23 de dez., 9:00|no|no|X/100/|no|no|no|A: B/7/|no|no" default "only '<label>: <0-100>%[ · detail]' is a meter"
+trexpect lift "A: 1%,B: 2%,-,Show,-,Quit|Pro" default "an info block moves up, its only plain text to the header"
+trexpect liftTwo "Pro,x,A: 1%,-,Show,-,Quit|" default "two plain texts stay in the block"
+trexpect liftFirst "A: 1%,-,Quit|" default "a block that is already first stays"
+trexpect liftMixed "A: 1%,Open,-,Quit|" default "a group with a clickable item is no info block"
+trexpect noLift "Show,-,Pro,A: 1%|" default "a submenu keeps its order"
+trexpect edges "a,-,b|" default "no separator first, last or twice"
+trexpect onlySeps "|" default "only separators: nothing"
+if [[ $(result clicks) == skip ]]; then echo "  skip  tray icons: QtTest is needed for the clicks"
+else
+    trexpect clicks "one1,two2L,-L,two2L,two2L" default "right click: opens, moves to another icon, closes on the same one; the icon stays lit while open"
+    [[ $(tr '\n' ' ' <"$TRAYDIR/two.log" 2>/dev/null) == "Activate SecondaryActivate Scroll " ]] && ok "tray menu (default): left, middle and wheel still go to the app" || ko "tray menu (default): left, middle and wheel still go to the app (got '$(tr '\n' ' ' <"$TRAYDIR/two.log" 2>/dev/null)')"
+fi
+trexpect items "true/true" default "both fake apps are in the tray"
+trexpect early "false" default "no panel before the menu arrives"
+trexpect open "tray/true/true" default "a click opens the item's menu"
+trexpect lead "24" default "room for the check box"
+trexpect live "Five hours: 42%/false" default "an entry that changes is updated in place and stays disabled"
+trexpect held "true/true" default "the panel keeps its size while another menu loads"
+trexpect sub "Alpha,Deeper|More/1" default "a submenu replaces the content"
+trexpect deep "Bottom/2" default "a second level"
+trexpect back "Alpha,Deeper/1" default "back goes up one level"
+trexpect switch "tray|Volume 50%,A very long entry that goes on and on, well past the widest panel|two|0|110|380|0" default "another icon: one click changes content (at the root), anchor and width; no title: the id"
+trexpect again "/true" default "the same icon again closes"
+trexpect reopen "0/First app" default "reopening starts at the root"
+trexpect disabled "tray" default "a disabled item does nothing"
+trexpect layout "Fresh|true" default "a new layout replaces the entries"
+trexpect click "true" default "a click closes the menu"
+[[ $(cat "$TRAYDIR/one.log" 2>/dev/null) == "1 Fresh" ]] && ok "tray menu (default): only the clicked entry was triggered" || ko "tray menu (default): only the clicked entry was triggered (got '$(cat "$TRAYDIR/one.log" 2>/dev/null)')"
+trexpect empty "|true|true" default "an empty menu says so"
+trexpect gone "/true" default "the app quits: the menu closes"
+trexpect orphan "" default "no item: nothing opens"
+new_home; tray_files
+mkdir -p "$HOME_DIR/.config/monolith"
+printf '{ "defaults": { "enabled": true, "monochrome": true }, "palette": {} }\n' >"$HOME_DIR/.config/monolith/nothing.json"
+printf '{ "nothingLookDone": true }\n' >"$STATE/settings.json"
+STUB_MENU=1 run_harness tray MONOLITH_TEST_TRAY="$TRAYDIR"
+trexpect theme "nothing" Nothing "the Nothing theme is on"
+tray_common Nothing
+else echo "  skip  tray menu: python3-gobject is needed"; fi
 
 echo
 printf 'passed: %s   failed: %s\n' "$PASS" "$FAIL"

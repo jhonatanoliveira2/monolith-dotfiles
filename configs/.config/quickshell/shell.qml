@@ -53,6 +53,7 @@ ShellRoot {
             MenuSlot { name: "calendar"; screen: scope.modelData; CalendarMenu { screen: scope.modelData; bar: barWin } }
             MenuSlot { name: "center"; screen: scope.modelData; CenterMenu { screen: scope.modelData; bar: barWin } }
             MenuSlot { name: "stats"; screen: scope.modelData; StatsMenu { screen: scope.modelData; bar: barWin } }
+            MenuSlot { name: "tray"; screen: scope.modelData; TrayMenu { screen: scope.modelData; bar: barWin } }
             MenuSlot { name: "settings"; screen: scope.modelData; SettingsMenu { screen: scope.modelData; bar: barWin } }
             MenuSlot { name: "session"; screen: scope.modelData; SessionMenu { screen: scope.modelData; bar: barWin } }
             LazyLoader { active: Notifs.popups.length + Notifs.internal.length > 0; Toasts { screen: scope.modelData } }

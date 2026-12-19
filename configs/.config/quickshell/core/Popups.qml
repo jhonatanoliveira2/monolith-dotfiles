@@ -89,6 +89,17 @@ Singleton {
         pinned = true
     }
 
+    // The tray icons share one menu (menus/TrayMenu.qml): the item it belongs to, and a click on an icon, which
+    // opens it, closes it, or moves it over from another icon.
+    property var trayItem: null
+    onCurrentChanged: if (current !== "tray") trayItem = null
+    function toggleTray(item, screen, icon) {
+        if (current === "tray" && trayItem === item && screenName === screen) { close(); return }
+        trayItem = item
+        show("tray", screen, icon)
+        pinned = true
+    }
+
     // Used by IPC / global shortcuts: opens the menu on the focused monitor.
     function toggleFocused(name) {
         toggle(name, focusedScreen(), null)
