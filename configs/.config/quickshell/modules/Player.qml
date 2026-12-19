@@ -36,7 +36,7 @@ Item {
         id: lead
         menu: "media"
         screenName: root.screenName
-        pad: 4
+        pad: Theme.nothing ? 4 : 6
         spacing: 6
 
         onAlt: m => {
@@ -118,26 +118,32 @@ Item {
         visible: !root.vertical
         anchors.left: lead.right
         height: parent.height
-        width: root.expanded && !root.menuOpen ? box.width + 4 : 0
+        readonly property bool open: root.expanded && !root.menuOpen
+        width: open ? box.width + 4 : 0
         clip: true
-        Behavior on width { NumberAnimation { duration: Theme.dur(220); easing.type: Easing.OutCubic } }
+        // default theme: in on the strong ease-out, out faster; Nothing theme: as it was
+        readonly property int inMs: 220
+        readonly property int outMs: Theme.nothing ? 220 : 150
+        Behavior on width { NumberAnimation { duration: Theme.dur(mini.open ? mini.inMs : mini.outMs)
+                            easing.type: Theme.nothing ? Easing.OutCubic : Easing.BezierSpline; easing.bezierCurve: Theme.easeOut } }
 
         Rectangle {
             id: box
             x: 4
             anchors.verticalCenter: parent.verticalCenter
             width: ctl.implicitWidth + 12
-            height: parent.height - 10
-            radius: Theme.nothing ? height / 2 : 4
+            height: parent.height - 2 * Theme.barPlateInset
+            radius: height / 2                // a capsule in both themes, like the modules' plates
             // light glass over the bar (follows its opacity setting); the bright controls keep it readable
             color: Palettes.alpha(Theme.p.panel, Settings.opaque ? 1 : Math.min(0.5, Config.barOpacity * 0.6))
             border.width: 1
             border.color: BarTheme.line
-            opacity: root.expanded && !root.menuOpen ? 1 : 0
-            Behavior on opacity { NumberAnimation { duration: Theme.dur(180) } }
+            opacity: mini.open ? 1 : 0
+            Behavior on opacity { NumberAnimation { duration: Theme.dur(mini.open ? 180 : (Theme.nothing ? 180 : 120)) } }
             transform: Translate {
-                x: root.expanded && !root.menuOpen ? 0 : -10
-                Behavior on x { NumberAnimation { duration: Theme.dur(220); easing.type: Easing.OutCubic } }
+                x: mini.open ? 0 : -10
+                Behavior on x { NumberAnimation { duration: Theme.dur(mini.open ? mini.inMs : mini.outMs)
+                                easing.type: Theme.nothing ? Easing.OutCubic : Easing.BezierSpline; easing.bezierCurve: Theme.easeOut } }
             }
 
             Row {
@@ -152,10 +158,13 @@ Item {
                     signal hit()
                     visible: usable
                     width: 22; height: 22
-                    Rectangle { anchors.fill: parent; radius: 4; color: m.pressed ? BarTheme.pressed : m.containsMouse ? BarTheme.hover : "transparent"
+                    Rectangle { anchors.fill: parent; radius: Theme.nothing ? 4 : height / 2
+                                color: m.pressed ? BarTheme.pressed : m.containsMouse ? BarTheme.hover : "transparent"
                                 border.width: c.on ? 1 : 0; border.color: BarTheme.accent }
+                    // default theme: a lighter press on the strong ease-out; Nothing: as it was
                     BarTxt { anchors.centerIn: parent; text: c.g; color: m.containsMouse || c.on ? BarTheme.white : BarTheme.grayLight; font.pixelSize: 13
-                          scale: m.pressed ? 0.88 : 1; Behavior on scale { NumberAnimation { duration: Theme.dur(90) } } }
+                          scale: m.pressed ? (Theme.nothing ? 0.88 : 0.92) : 1
+                          Behavior on scale { NumberAnimation { duration: Theme.dur(Theme.nothing ? 90 : 110); easing.type: Theme.nothing ? Easing.Linear : Easing.OutCubic } } }
                     MouseArea { id: m; anchors.fill: parent; hoverEnabled: true; onClicked: c.hit() }
                 }
                 BarTxt {

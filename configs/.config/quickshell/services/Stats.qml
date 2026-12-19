@@ -18,6 +18,7 @@ Singleton {
     property var ramHistory: []
     property var gpuHistory: []
     readonly property int historyLength: 40
+    readonly property int interval: 3      // seconds between samples
     property int demand: 0              // open views that need samples while the bar readout is off (center menu, widgets)
     function push(list, v) { const l = list.concat([v]); return l.length > historyLength ? l.slice(l.length - historyLength) : l }
     readonly property int hottest: Math.max(cpuTemp, gpuTemp)
@@ -25,7 +26,7 @@ Singleton {
 
     Process {
         running: Config.showSysmon || root.demand > 0
-        command: ["bash", Quickshell.shellPath("scripts/sysmon-stream.sh"), "3"]
+        command: ["bash", Quickshell.shellPath("scripts/sysmon-stream.sh"), String(root.interval)]
         stdout: SplitParser {
             onRead: line => {
                 for (const kv of line.trim().split(" ")) {

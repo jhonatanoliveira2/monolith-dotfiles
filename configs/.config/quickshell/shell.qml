@@ -10,6 +10,7 @@ import "settings"
 import "components"
 import "capture"
 import "clip"
+import "polkit"
 
 // MONOLITH shell: bar + menus + notifications. Start with `quickshell` (or `qs`).
 ShellRoot {
@@ -27,6 +28,8 @@ ShellRoot {
     }
 
     SettingsWindow {}
+    // the session's polkit agent: authentication requests from any program show the shell's dialog (polkit/)
+    Polkit {}
     Welcome {}
 
     Variants {
@@ -56,7 +59,7 @@ ShellRoot {
             MenuSlot { name: "tray"; screen: scope.modelData; TrayMenu { screen: scope.modelData; bar: barWin } }
             MenuSlot { name: "settings"; screen: scope.modelData; SettingsMenu { screen: scope.modelData; bar: barWin } }
             MenuSlot { name: "session"; screen: scope.modelData; SessionMenu { screen: scope.modelData; bar: barWin } }
-            LazyLoader { active: Notifs.popups.length + Notifs.internal.length > 0; Toasts { screen: scope.modelData } }
+            LazyLoader { active: Notifs.popups.length + Notifs.internal.length > 0; Toasts { screen: scope.modelData; monitor: scope.modelData.name } }
             OsdWindow { screen: scope.modelData }
             EdgeGlow { screen: scope.modelData }
             LazyLoader { active: Settings.centerMenu && Settings.barVertical; CenterHotZone { screen: scope.modelData } }

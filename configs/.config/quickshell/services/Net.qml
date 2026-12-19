@@ -171,15 +171,237 @@ Singleton {
         if (msg) { message = msg; console.warn("[net]", msg) }
         else if (nm && Networking.canCheckConnectivity) Networking.checkConnectivity()
     }
-    function advanced() {
-        // a GUI that keeps running: started detached, but a missing program is still reported; text tools open in
-        // the terminal chosen in Settings ($T), like everything else the shell runs in one
-        const cmd = nm ? "exec nm-connection-editor"
-            : iwd ? "command -v iwgtk >/dev/null && exec iwgtk || exec \"$T\" -e iwctl"
-            : "exec \"$T\" -e sh -c 'networkctl status; exec ${SHELL:-sh}'"
-        const needs = nm ? "nm-connection-editor" : iwd ? "iwctl" : "networkctl"
-        exec(["sh", "-c", 'command -v "$2" >/dev/null || { echo "$2 is not installed" >&2; exit 127; }; T="$3" setsid -f sh -c "$1" >/dev/null 2>&1', "sh", cmd, needs, Config.terminal])
+    // one word for what the radio is doing, for the menus and the Settings page
+    readonly property string phase: !hasWifi ? (kind === "none" ? "offline" : "online")
+        : !wifiEnabled ? "off"
+        : busy ? "connecting"
+        : nm && wifiDev && wifiDev.state === ConnectionState.Disconnecting ? "disconnecting"
+        : message !== "" ? "error"
+        : scanning && kind === "none" ? "scanning"
+        : kind === "none" ? "idle" : "connected"
+
+    // the security of a network, as people read it (Quickshell names the NetworkManager flags)
+    function securityLabel(sec) {
+        switch (sec) {
+        case WifiSecurityType.Open: return Strings.t("open")
+        case WifiSecurityType.Owe: return "OWE"
+        case WifiSecurityType.Sae: return "WPA3"
+        case WifiSecurityType.Wpa3SuiteB192: return "WPA3 Enterprise"
+        case WifiSecurityType.Wpa2Psk: return "WPA2"
+        case WifiSecurityType.WpaPsk: return "WPA"
+        case WifiSecurityType.Wpa2Eap: case WifiSecurityType.WpaEap: case WifiSecurityType.Leap: return "Enterprise"
+        case WifiSecurityType.StaticWep: case WifiSecurityType.DynamicWep: return "WEP"
+        default: return Strings.t("secured")
+        }
     }
+    // 802.1X (enterprise) networks need an identity and certificates: not something a password field can set up
+    function enterprise(sec) {
+        return sec === WifiSecurityType.Wpa2Eap || sec === WifiSecurityType.WpaEap || sec === WifiSecurityType.Leap
+            || sec === WifiSecurityType.Wpa3SuiteB192
+    }
+
+    // ── NetworkManager profiles (nmcli) ──
+    // Quickshell.Networking lists the networks in range, without their profiles: the saved Wi-Fi networks (in
+    // range or not), their auto-connect and priority, and the radio details of the active link come from nmcli.
+    // They are read when something shows them (wantProfiles(true) from a page or menu) and again whenever
+    // NetworkManager reports a change (`nmcli monitor`, running only while they are wanted): no polling.
+    // Changes that need authorisation (a profile owned by the system) go through polkit, which the shell's own
+    // agent answers (polkit/); nmcli waits up to 90 s for it.
+    property int profilesWanted: 0
+    property var saved: []                    // [{name, uuid, ssid, autoconnect, priority, active, last, keyMgmt}]
+    property var details: ({})                // active Wi-Fi: {bssid, ssid, chan, freq, rate, signal, security}
+    property var working: ({})                // uuid -> what is running on it (autoconnect | priority | forget | up)
+    property string psk: ""                   // a saved password the user asked to see (cleared when hidden)
+    property string pskFor: ""
+    function wantProfiles(on) {
+        profilesWanted = Math.max(0, profilesWanted + (on ? 1 : -1))
+        if (on) readProfiles()
+        else if (profilesWanted === 0) hidePsk()
+    }
+    readonly property string activeUuid: (saved.find(s => s.active) || {}).uuid || ""
+
+    // nmcli -t: fields split by ':', with '\:' and '\\' escaped inside them
+    function splitTerse(line) {
+        const out = []
+        let cur = ""
+        for (let i = 0; i < line.length; i++) {
+            const c = line[i]
+            if (c === "\\" && i + 1 < line.length) { cur += line[++i]; continue }
+            if (c === ":") { out.push(cur); cur = ""; continue }
+            cur += c
+        }
+        out.push(cur)
+        return out
+    }
+    // what readProfiles() prints: "\x1elist" + `connection show` lines, then "\x1essid <uuid>" + SSID and key
+    // management (the marker is a control character: a profile name can start with anything printable)
+    function parseProfiles(text) {
+        const list = [], extra = {}
+        for (const chunk of String(text || "").split(/^\x1e/m)) {
+            const lines = chunk.split("\n")
+            const head = lines.shift().trim()
+            if (head === "list") {
+                for (const l of lines) {
+                    if (!l.trim()) continue
+                    const f = splitTerse(l)
+                    if (f.length < 7 || f[2] !== "802-11-wireless") continue
+                    list.push({ name: f[0], uuid: f[1], autoconnect: f[3] === "yes", priority: parseInt(f[4]) || 0,
+                                active: f[5] === "yes", last: parseInt(f[6]) || 0 })
+                }
+            } else if (head.startsWith("ssid ")) {
+                const v = lines.filter(l => l !== "")
+                extra[head.slice(5)] = { ssid: (v[0] || "").replace(/\\:/g, ":").replace(/\\\\/g, "\\"), keyMgmt: v[1] || "" }
+            }
+        }
+        for (const s of list) {
+            const x = extra[s.uuid] || {}
+            s.ssid = x.ssid || s.name
+            s.keyMgmt = x.keyMgmt || ""
+        }
+        // the active one first, then the most recently used
+        return list.sort((a, b) => (b.active - a.active) || (b.last - a.last) || a.name.localeCompare(b.name))
+    }
+    // `nmcli -t -f IN-USE,BSSID,SSID,CHAN,FREQ,RATE,SIGNAL,SECURITY device wifi list`: the line in use
+    function parseDetails(text) {
+        for (const l of String(text || "").split("\n")) {
+            const f = splitTerse(l)
+            if (f.length < 8 || f[0].trim() !== "*") continue
+            return { bssid: f[1], ssid: f[2], chan: f[3], freq: f[4], rate: f[5], signal: parseInt(f[6]) || 0, security: f[7] }
+        }
+        return ({})
+    }
+    function readProfiles() {
+        if (!nm) return
+        if (profileProc.running) { profilesAgain = true; return }
+        profileProc.running = true
+    }
+    property bool profilesAgain: false
+    Process {
+        id: profileProc
+        environment: ({ LC_ALL: "C" })
+        command: ["sh", "-c", `
+            command -v nmcli >/dev/null || { echo "nmcli not found" >&2; exit 127; }
+            printf '\\036list\\n'
+            nmcli -t -f NAME,UUID,TYPE,AUTOCONNECT,AUTOCONNECT-PRIORITY,ACTIVE,TIMESTAMP connection show || exit 1
+            nmcli -t -f UUID,TYPE connection show | while IFS=: read -r u t; do
+                [ "$t" = 802-11-wireless ] || continue
+                printf '\\036ssid %s\\n' "$u"
+                nmcli -t -g 802-11-wireless.ssid,802-11-wireless-security.key-mgmt connection show uuid "$u"
+            done
+            if [ -n "$1" ]; then
+                printf '\\036details\\n'
+                nmcli -t -f IN-USE,BSSID,SSID,CHAN,FREQ,RATE,SIGNAL,SECURITY device wifi list ifname "$1" --rescan no
+            fi`, "sh", root.kind === "wifi" ? root.device : ""]
+        stdout: StdioCollector { id: profileOut }
+        stderr: StdioCollector { onStreamFinished: if (text.trim()) console.warn("[net] nmcli:", Jobs.firstLine(text)) }
+        // read on the next turn (the collector gets its last chunk with the exit); a failed read keeps the list
+        // shown so far instead of emptying it
+        onExited: code => Qt.callLater(() => {
+            if (code === 0) {
+                const text = profileOut.text, i = text.indexOf("\x1edetails")
+                root.saved = root.parseProfiles(i < 0 ? text : text.slice(0, i))
+                root.details = i < 0 ? ({}) : root.parseDetails(text.slice(i + 9))
+            } else console.warn("[net] saved networks not read (exit " + code + "): the list shown is kept")
+            if (root.profilesAgain) { root.profilesAgain = false; root.readProfiles() }
+        })
+    }
+    // NetworkManager's own event stream: profiles added / removed / changed, devices changing state
+    EventStream { label: "nmcli monitor"; wanted: root.nm && root.profilesWanted > 0; command: ["nmcli", "monitor"]; onEvent: profileSoon.restart() }
+    Timer { id: profileSoon; interval: 400; onTriggered: root.readProfiles() }
+
+    // a change to a saved profile: `what` marks it as running in `working` until nmcli answers
+    function nmcliOn(uuid, what, args, timeout) {
+        if (working[uuid]) return
+        message = ""
+        const w = Object.assign({}, working); w[uuid] = what; working = w
+        Jobs.run("net", ["nmcli", "--wait", "30"].concat(args), { timeout: timeout || 90000 }, (ok, out, err) => {
+            const x = Object.assign({}, root.working); delete x[uuid]; root.working = x
+            if (!ok) root.message = Strings.t("netOpFail") + ": " + (root.clean(err) || root.clean(out) || "nmcli")
+            root.readProfiles()
+        })
+    }
+    function setAutoconnect(uuid, on) { nmcliOn(uuid, "autoconnect", ["connection", "modify", "uuid", uuid, "connection.autoconnect", on ? "yes" : "no"]) }
+    function setPriority(uuid, n) {
+        nmcliOn(uuid, "priority", ["connection", "modify", "uuid", uuid, "connection.autoconnect-priority", String(Math.max(-999, Math.min(999, Math.round(n))))])
+    }
+    function forgetSaved(uuid) { if (uuid === pskFor) hidePsk(); nmcliOn(uuid, "forget", ["connection", "delete", "uuid", uuid]) }
+    // a saved network that is in range: NetworkManager brings it up (its stored password, its settings)
+    function connectSaved(uuid) { nmcliOn(uuid, "up", ["connection", "up", "uuid", uuid], 60000) }
+    // connect again: the active link is re-activated; with none, NetworkManager picks the best saved one in range
+    function reconnect() {
+        message = ""
+        if (!nm || !wifiDev) return
+        if (kind === "wifi" && activeUuid) { connectSaved(activeUuid); return }
+        Jobs.run("net", ["nmcli", "--wait", "30", "device", "connect", wifiDev.name], { timeout: 60000 }, (ok, out, err) => {
+            if (!ok) root.message = Strings.t("netFail") + ": " + (root.clean(err) || root.clean(out) || "nmcli")
+            root.readProfiles()
+        })
+    }
+    // a WPA password: 8 to 63 printable characters, or 64 hex digits. Spaces at the ends are refused too: nmcli's
+    // editor (below) would drop them, and a line break would be a second editor command
+    function validPsk(p) {
+        const s = String(p || "")
+        return /^[0-9A-Fa-f]{64}$/.test(s) || (/^[\x20-\x7e]{8,63}$/.test(s) && !/^ | $/.test(s))
+    }
+    // a new password for a network in range: a saved one keeps its profile (auto-connect, priority...) and only
+    // its password changes; an unknown one is joined with it
+    function changePassword(ssid, password) {
+        if (!password) return
+        if (!validPsk(password)) { message = Strings.t("netPskBad"); return }
+        if (!find(ssid)) { message = Strings.t("netGone"); return }
+        const s = saved.find(x => x.ssid === ssid)
+        if (s) changeSavedPassword(s.uuid, password); else connectTo(ssid, password)
+    }
+    function setWorking(uuid, what) {
+        const w = Object.assign({}, working)
+        if (what) w[uuid] = what; else delete w[uuid]
+        working = w
+    }
+    // the saved profile's password is written through nmcli's editor on stdin (never argv), then the network is
+    // brought up with it; when that fails, the old password (read first) is put back, so a typo loses nothing
+    function changeSavedPassword(uuid, password) {
+        if (working[uuid] || !validPsk(password)) return
+        message = ""
+        setWorking(uuid, "password")
+        const end = () => { root.setWorking(uuid, ""); root.readProfiles() }
+        readPsk(uuid, (okOld, old) => {
+            root.writePsk(uuid, password, ok => {
+                if (!ok) { root.message = Strings.t("netOpFail"); end(); return }
+                Jobs.run("net", ["nmcli", "--wait", "30", "connection", "up", "uuid", uuid], { timeout: 60000 }, (up, out, err) => {
+                    if (up) { end(); return }
+                    const e = root.clean(err) || root.clean(out) || "nmcli"
+                    root.message = Strings.t("netFail") + ": " + (/secret|auth|psk|key/i.test(e) ? Strings.t("netAuth") : e)
+                    if (okOld && root.validPsk(old)) root.writePsk(uuid, old, () => end())
+                    else end()
+                })
+            })
+        })
+    }
+    function writePsk(uuid, secret, done) {
+        Jobs.run("net", ["nmcli", "connection", "edit", "uuid", uuid],
+                 { timeout: 90000, input: "set 802-11-wireless-security.psk " + secret + "\nsave persistent\nquit\n" },
+                 (ok, out) => done(ok && !/^Error/m.test(out)))
+    }
+    // the stored password as it is (--escape no: '\' and ':' are not escaped)
+    function readPsk(uuid, done) {
+        Jobs.run("net", ["nmcli", "-s", "--escape", "no", "-g", "802-11-wireless-security.psk", "connection", "show", "uuid", uuid],
+                 { timeout: 90000 }, (ok, out) => done(ok, ok ? out.replace(/\n$/, "") : ""))
+    }
+    // the stored password of a saved network, only on request (Settings: "show"); never logged, kept until hidden.
+    // NetworkManager asks polkit (secrets) when the profile is the system's. An answer that comes after the
+    // password was hidden again (or another was asked for) is dropped.
+    property int pskAsk: 0
+    function showPsk(uuid) {
+        hidePsk()
+        const ask = pskAsk
+        readPsk(uuid, (ok, value) => {
+            if (ask !== root.pskAsk) return
+            if (!ok) { root.message = Strings.t("netPskFail"); return }
+            root.pskFor = uuid
+            root.psk = value
+        })
+    }
+    function hidePsk() { pskAsk++; psk = ""; pskFor = "" }
 
     Timer { id: scanStop; interval: 30000; onTriggered: if (root.wifiDev) root.wifiDev.scannerEnabled = false }
     // NetworkManager gives up on its own after ~25-45 s; past 30 s the attempt is canceled and reported

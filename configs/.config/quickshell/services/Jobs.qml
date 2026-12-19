@@ -9,6 +9,9 @@ import Quickshell.Io
 //
 //   Jobs.run("net", ["iwctl", "station", "wlan0", "scan"], { timeout: 10000 }, (ok, out, err) => { ... })
 //
+// opts.input is written to the program's stdin when it starts (then stdin is closed): the way to hand a program a
+// secret without putting it on its command line. It is never logged.
+//
 // The program is started through `sh -c 'exec "$@"'`, so a missing binary still ends with exit 127 and
 // a readable error ("not found") instead of a process that never starts.
 Singleton {
@@ -16,7 +19,8 @@ Singleton {
 
     function run(tag, cmd, opts, done) {
         const o = opts || {}
-        const job = jobComponent.createObject(root, { tag: tag, cmd: cmd, timeoutMs: o.timeout || 15000, done: done || null })
+        const job = jobComponent.createObject(root, { tag: tag, cmd: cmd, timeoutMs: o.timeout || 15000, done: done || null,
+                                                      input: o.input || "", stdinEnabled: !!o.input })
         job.running = true
         return job
     }
@@ -32,6 +36,8 @@ Singleton {
             property int timeoutMs: 15000
             property var done: null
             property bool finished: false
+            property string input: ""
+            onStarted: if (input !== "") { write(input); input = ""; stdinEnabled = false }
             command: ["sh", "-c", "exec \"$@\"", "sh"].concat(cmd)
             stdout: StdioCollector { id: out }
             stderr: StdioCollector { id: err }

@@ -57,13 +57,25 @@ Singleton {
     readonly property int frameWidth: 8                                     // frame: the other three edges
     readonly property int frameRadius: nothing ? 20 : 16                    // frame: inner corners
     readonly property int frameEdge: barStyle === "frame" ? frameWidth : 0
-    readonly property int barIcon: Settings.barVertical ? 17 : fontSize     // module glyphs (larger on a side bar, which has no text)
+    readonly property int barIcon: Settings.barVertical ? 17 : nothing ? fontSize : 15   // module glyphs (larger on a side bar, which has no text)
+    // bar modules (components/BarItem.qml, BarTxt.qml, BarValue.qml). The default theme: a capsule plate with room
+    // around its content (radius = half its height, 4 px off the bar's edges), icons a step above the 13 px text,
+    // SemiBold values, a larger clock. The Nothing theme keeps the values it always had.
+    readonly property int barPad: nothing ? 3 : Settings.barVertical ? 4 : 7        // plate: inner side margin
+    readonly property int barPlateInset: nothing ? 5 : 4                            // plate: off the bar's edges
+    readonly property int barIconGap: nothing ? 4 : 5                               // icon -> its value
+    readonly property int barTextWeight: nothing ? Font.Bold : Font.DemiBold
+    readonly property int barClockSize: nothing ? fontSize : 14
     readonly property int menuRadius: 12
     readonly property int radius: 6        // buttons, rows, cards inside menus
     readonly property int gap: 3           // distance between the bar and a menu
 
     // Duration helper: 0 when animations are disabled in Config.
     function dur(ms) { return Config.animations ? Math.round(ms * Config.animationScale) : 0 }
+    // Motion curves (Easing.BezierSpline): arrivals decelerate exponentially, exits accelerate away and run
+    // shorter. Used by the lock screen, the center menu and the authentication dialog.
+    readonly property var easeOut: [0.16, 1, 0.3, 1, 1, 1]
+    readonly property var easeIn: [0.7, 0, 0.84, 0, 1, 1]
 
     // Nerd Font glyphs (code points, so no private-use characters live in the sources).
     function g(cp) { return String.fromCodePoint(cp) }

@@ -32,11 +32,11 @@ run_harness() {
     chmod 700 "$h/run"
     cp "$ROOT/tests/qml/$name.qml" "$h/shell/shell.qml"
     local d
-    for d in core services components scripts dash lock capture clip widgets menus modules; do ln -s "$SHELL_DIR/$d" "$h/shell/$d"; done
+    for d in core services components scripts dash lock capture clip widgets settings menus modules polkit; do ln -s "$SHELL_DIR/$d" "$h/shell/$d"; done
     # RUN_PREP=<function>: fills the runtime dir before the shell starts (e.g. a recorder already running)
     [[ -n ${RUN_PREP:-} ]] && "$RUN_PREP" "$h/run"
     # STUB_MENU=1: MenuWindow becomes a plain Item (a layer-shell window has no offscreen backend), so a menu's
-    # inline components can be built
+    # inline components (e.g. StatsMenu.Metric) can be built
     if [[ -n ${STUB_MENU:-} ]]; then
         rm "$h/shell/components"; mkdir "$h/shell/components"
         local f
@@ -483,6 +483,81 @@ check "widgets: settings.json was written in the new format" jq -e '[.widgets[] 
 check "widgets: settings.json keeps the unknown type" jq -e '.widgets | map(.uid) | index("u9") != null' "$STATE/settings.json"
 check "widgets: settings.json has the changed size" jq -e '.widgets[0].w == 720 and .widgets[0].h == 88' "$STATE/settings.json"
 
+echo "== bar modules: the default theme's refinement, the Nothing theme as it was"
+new_home
+run_harness barstyle
+check "bar style (default): loads without QML errors" no_qml_errors
+bexpect() { [[ $(result "$1") == "$2" ]] && ok "bar style ($3): $4" || ko "bar style ($3): $4 (got '$(result "$1")', want '$2')"; }
+bexpect theme "default" default "the default theme is on"
+bexpect plate "7/7/12/24" default "a capsule plate (radius = half its 24 px height) with 7 px on each side"
+bexpect icon "15/5" default "module icons a step above the 13 px text, 5 px from their value"
+bexpect weight "600" default "module text in SemiBold"
+bexpect clock "14" default "the clock one step larger than the modules"
+bexpect value "42|%" default "a value and its unit are drawn apart (the unit one tone dimmer)"
+bexpect bare "7" default "a value without a unit is one text"
+bexpect pad "horizontal/7" default "a horizontal bar's padding"
+new_home
+printf '{ "barPosition": "left" }\n' >"$STATE/settings.json"
+run_harness barstyle
+check "bar style (default, vertical): loads without QML errors" no_qml_errors
+bexpect pad "vertical/4" "default, vertical" "a vertical bar keeps a tighter 4 px pad"
+bexpect icon "17/5" "default, vertical" "17 px icons on a vertical bar"
+new_home
+mkdir -p "$HOME_DIR/.config/monolith"
+printf '{ "defaults": { "enabled": true, "monochrome": true }, "palette": {} }\n' >"$HOME_DIR/.config/monolith/nothing.json"
+printf '{ "nothingLookDone": true }\n' >"$STATE/settings.json"   # keep the bar on top (its first-run look is not under test)
+run_harness barstyle
+check "bar style (Nothing): loads without QML errors" no_qml_errors
+bexpect theme "nothing" Nothing "the Nothing theme is on"
+bexpect plate "3/3/4/22" Nothing "the plate as it was: 3 px sides, radius 4, 22 px tall"
+bexpect icon "13/4" Nothing "13 px icons, 4 px from their value, as before"
+bexpect weight "700" Nothing "module text in Bold, as before"
+bexpect clock "13" Nothing "the clock size as before"
+bexpect value "42%" Nothing "a value and its unit stay one string"
+bexpect bare "7" Nothing "a value without a unit is one text"
+new_home
+mkdir -p "$HOME_DIR/.config/monolith"
+printf '{ "defaults": { "enabled": true, "monochrome": true }, "palette": {} }\n' >"$HOME_DIR/.config/monolith/nothing.json"
+printf '{ "nothingLookDone": true, "barPosition": "left" }\n' >"$STATE/settings.json"
+run_harness barstyle
+check "bar style (Nothing, vertical): loads without QML errors" no_qml_errors
+bexpect pad "vertical/3" "Nothing, vertical" "a vertical bar's pad as before"
+bexpect icon "17/4" "Nothing, vertical" "17 px icons on a vertical bar, as before"
+
+echo "== stats menu: one block per metric, the chart scaled to its peak and aligned right"
+new_home
+STUB_MENU=1 run_harness stats
+check "stats menu: loads without QML errors" no_qml_errors
+sexpect() { [[ $(result "$1") == "$2" ]] && ok "stats menu ($3): $4" || ko "stats menu ($3): $4 (got '$(result "$1")', want '$2')"; }
+sexpect theme "default" default "the default theme is on"
+sexpect top "25/50/100/25/25/50" default "the chart's top is the smallest of 25 / 50 / 100 that holds the peak"
+sexpect peak "pico 14%|pico -" default "the footer's peak (PT-BR), a dash with no samples"
+sexpect count "3/0/1/40" default "one point per visible sample, at most 40"
+sexpect finite "true" default "no NaN with 0 or 1 sample"
+sexpect right "true" default "fewer than 40 samples end at the right edge, one step apart (not stretched)"
+sexpect full "true/pico 44%" default "40 samples span the whole width; the peak counts the visible ones only"
+sexpect y "15.3/3/34" default "14 % on a 25 % scale sits mid-chart; 100 % touches the top inset of a 34 px chart"
+sexpect pct "3|-" default "the percentage, a dash when unavailable"
+sexpect width "true" default "the percentage keeps one width whatever its value"
+sexpect detail "43°C||11.2 / 31.2 G" default "the temperature (omitted when unavailable), RAM's used / total"
+sexpect graph "false/false/true/false" default "no line under 2 samples; the dot on 1 sample, none on 0"
+sexpect temp "mid/white/white+chip" default "temperature: grey, white from 80 °C, white on a critical plate from 90 °C"
+sexpect bold "true" default "the 90 °C temperature in bold"
+sexpect wiring "-/false/1.5 / 8.0 G/19|true/false/70°C|true/12" default "the menu's blocks follow Stats: CPU '-', no GPU block without load or temperature, RAM used / total; GPU temperature only: no chart; GPU load: chart"
+new_home
+printf '{ "language": "en" }\n' >"$STATE/settings.json"
+STUB_MENU=1 run_harness stats
+sexpect peak "peak 14%|peak -" English "the footer's peak in English"
+new_home
+mkdir -p "$HOME_DIR/.config/monolith"
+printf '{ "defaults": { "enabled": true, "monochrome": true }, "palette": {} }\n' >"$HOME_DIR/.config/monolith/nothing.json"
+printf '{ "nothingLookDone": true }\n' >"$STATE/settings.json"
+STUB_MENU=1 run_harness stats
+check "stats menu (Nothing): loads without QML errors" no_qml_errors
+sexpect theme "nothing" Nothing "the Nothing theme is on"
+sexpect temp "mid/white/alert" Nothing "temperature: grey, white from 80 °C, the alert colour from 90 °C (no plate)"
+sexpect finite "true" Nothing "no NaN"
+
 echo "== tray menu: texts, order, meters, submenus and a menu that changes (fake tray apps on a private bus)"
 if python3 -c 'import gi; gi.require_version("Gio", "2.0")' 2>/dev/null; then
 tray_files() {
@@ -550,6 +625,46 @@ STUB_MENU=1 run_harness tray MONOLITH_TEST_TRAY="$TRAYDIR"
 trexpect theme "nothing" Nothing "the Nothing theme is on"
 tray_common Nothing
 else echo "  skip  tray menu: python3-gobject is needed"; fi
+
+echo "== network / Bluetooth management (Settings pages, nmcli parsers, device types) and the polkit dialog's skins"
+new_home
+# fake nmcli: every call is logged in $NMLOG (the editor with what it read on stdin); `up` fails for bad-uuid
+NMBIN="$TMP/nmbin"; NMLOG="$TMP/nmlog"; mkdir -p "$NMBIN"; : >"$NMLOG"
+cat >"$NMBIN/nmcli" <<'SH'
+#!/usr/bin/env bash
+args="$*"
+case $args in
+    *"connection edit uuid "*) printf 'edit %s <%s>\n' "${args##* }" "$(tr '\n' '|')" >>"$NMLOG" ;;
+    *"802-11-wireless-security.psk connection show uuid slow-uuid") echo "show $args" >>"$NMLOG"; sleep 0.3; echo 'late:secret' ;;
+    *"802-11-wireless-security.psk connection show uuid "*) echo "show $args" >>"$NMLOG"; echo 'old pass\1' ;;
+    *"connection up uuid bad-uuid") echo "up bad-uuid" >>"$NMLOG"; echo "Error: Connection activation failed: Secrets were required, but not provided" >&2; exit 4 ;;
+    *"connection up uuid "*) echo "up ${args##* }" >>"$NMLOG" ;;
+    *) echo "other $args" >>"$NMLOG" ;;
+esac
+SH
+chmod +x "$NMBIN/nmcli"
+run_harness ui PATH="$NMBIN:$PATH" NMLOG="$NMLOG"
+check "ui: loads without QML errors" no_qml_errors
+uexpect() { [[ $(result "$1") == "$2" ]] && ok "ui: $3" || ko "ui: $3 (got '$(result "$1")', want '$2')"; }
+uexpect pages "true/true" "Settings > Network and Settings > Bluetooth are built"
+uexpect profiles "3 Casa: 5G|11111111-aaaa|true|10|true|wpa-psk ; Cafe|33333333-cccc|false|-5|false|- ; @weird|44444444-dddd|false|0|false|-" "saved Wi-Fi profiles: escaped colons, auto-connect, priority, active, key management, a name starting with @; wired profiles left out"
+uexpect details "AA:BB:CC:DD:EE:FF|Casa: 5G|36|5180 MHz|540 Mbit/s|78|WPA2 WPA3" "the current link's radio details come from the line in use"
+uexpect detailsNone "{}" "no line in use: no details"
+uexpect pskValid "10000011" "a Wi-Fi password: 8 to 63 characters without spaces at the ends or line breaks, or 64 hex digits"
+check "ui: a saved network's new password is written in place, through the editor's stdin" grep -qxF 'edit ok-uuid <set 802-11-wireless-security.psk new pass:1\x|save persistent|quit|>' "$NMLOG"
+check "ui: ... then the network is brought up with it" grep -qx 'up ok-uuid' "$NMLOG"
+[[ $(grep bad-uuid "$NMLOG" | tail -n 1) == 'edit bad-uuid <set 802-11-wireless-security.psk old pass\1|save persistent|quit|>' ]] &&
+    ok "ui: a refused new password: the old one is put back" || ko "ui: a refused new password: the old one is put back ($(grep bad-uuid "$NMLOG" | tr '\n' ';'))"
+check "ui: changing a password never deletes the profile" bash -c "! grep -q delete '$NMLOG'"
+check "ui: saved passwords are read unescaped" grep -q -- '-s --escape no -g 802-11-wireless-security.psk connection show uuid slow-uuid' "$NMLOG"
+uexpect pskStale '""/' "a saved password that arrives after it was hidden stays hidden"
+uexpect pins "123456|abremove0011|0123456789abcdef" "a pairing PIN / passkey reaches the agent as one line of letters and digits (no second command)"
+uexpect kinds "Headphones,Headphones,Speaker,Keyboard,Mouse,Gamepad,Phone,Computer,Camera,Printer,Other" "BlueZ icon names map to device types"
+uexpect skins "true/true" "both skins of the authentication dialog load"
+uexpect exited "1/1" "each skin reports once that its exit animation ended"
+uexpect authUp "true/true" "the authentication window comes up with a request waiting for a response"
+uexpect authPrompt "true/Verification code" "PAM's standard password prompt is shown in the shell's language, any other prompt as it came"
+uexpect authEnded "false/false/true" "a request that ends while the dialog is up (caller gone) keeps its last message, reads nothing from the null flow"
 
 echo
 printf 'passed: %s   failed: %s\n' "$PASS" "$FAIL"

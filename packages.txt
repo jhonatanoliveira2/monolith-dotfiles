@@ -30,7 +30,6 @@ quickshell                  # the shell: bar, menus, notifications
 xdg-desktop-portal-hyprland # hypr/xdph.conf (screen sharing portal)
 xdg-desktop-portal-gtk      # xdg-desktop-portal/hyprland-portals.conf: the file chooser (browsers, Flatpak, Settings)
 zenity                      # Settings > Profile > Choose (opens the portal's file chooser)
-lxqt-policykit              # autostart: /usr/bin/lxqt-policykit-agent
 qt6ct                       # environment.lua: QT_QPA_PLATFORMTHEME=qt6ct
 git
 base-devel                         
@@ -62,8 +61,6 @@ wireplumber                 # wpctl: media keys and the Quickshell output select
 playerctl                   # media keys and hyprlock now-playing (the bar player uses MPRIS directly)
 brightnessctl               # media-keys.lua brightness keys and the Quickshell brightness slider
 networkmanager              # Quickshell network menu (native D-Bus backend) and nmcli; iwd / systemd-networkd also work
-network-manager-applet      # nm-connection-editor ("Advanced" in the network menu)
-blueman                     # "Manager" button of the Bluetooth menu (blueman-manager)
 bluez                       # bluetoothd (bluetooth.service, enabled by the installer): the Bluetooth stack
 bluez-utils                 # bluetoothctl: pairing agent of the Quickshell Bluetooth menu (PIN / passkey prompts)
 python                      # monolith-shots: sorts the screenshots by game / app (standard library only)

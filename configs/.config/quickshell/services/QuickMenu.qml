@@ -34,8 +34,8 @@ Singleton {
     readonly property var builtins: [
         { id: "wallpaper", icon: Theme.g(0xf03e), label: "wallpaper", run: () => Popups.toggleOverlay("wallpaper") },
         { id: "mixer", icon: Theme.glyph.vol, label: "mixer", run: () => launch(["pavucontrol"]) },
-        { id: "network", icon: Theme.glyph.wifi, label: "network", run: () => { Popups.close(); Net.advanced() } },
-        { id: "bluetooth", icon: Theme.glyph.btOn, label: "bluetooth", run: () => launch(["blueman-manager"]) },
+        { id: "network", icon: Theme.glyph.wifi, label: "network", run: () => Popups.openApp("network") },
+        { id: "bluetooth", icon: Theme.glyph.btOn, label: "bluetooth", run: () => Popups.openApp("bluetooth") },
         { id: "gtkTheme", icon: Theme.g(0xf1fc), label: "gtkTheme", run: () => launch(["nwg-look"]) },
         { id: "launcher", icon: Theme.g(0xf135), label: "launcher", run: () => Popups.toggleOverlay("launcher") },
         { id: "reloadHypr", icon: Theme.glyph.refresh, label: "reloadHypr", run: () => Sys.reloadHyprland() },

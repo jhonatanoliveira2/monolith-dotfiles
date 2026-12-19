@@ -911,7 +911,7 @@ if ((!RESUME)); then
             "Replace the MBR loader with NixOS's GRUB? (the other system may stop booting; recommended: no)")" n; then
             BIOSMBR=1
         fi
-        if ((BIOSMBR)) && [[ $(lsblk -dno PTTYPE "$DISK" | tr -d ' ') == gpt ]] && ! lsblk -lnpo PARTTYPE "$DISK" | grep -qi 21686148-6449-6e6f-744e-656564454649; then
+        if ((BIOSMBR)) && [[ $(lsblk -dno PTTYPE "$DISK" | tr -d ' ') == gpt ]] && ! grep -qi 21686148-6449-6e6f-744e-656564454649 <<<"$(lsblk -lnpo PARTTYPE "$DISK")"; then
             die "$(t "BIOS com disco GPT sem partição \"BIOS boot\": o GRUB não tem onde ficar. Crie uma de 1 MiB (tipo BIOS boot) ou use o modo de disco inteiro." \
                 "BIOS with a GPT disk without a \"BIOS boot\" partition: GRUB has nowhere to go. Create one of 1 MiB (BIOS boot type) or use the whole-disk mode.")"
         fi

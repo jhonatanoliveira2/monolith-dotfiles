@@ -205,7 +205,7 @@ O Home Manager avulso também funciona: importe `monolith.homeManagerModules.def
 
 | Opção | Padrão | O que faz |
 |---|---|---|
-| `enable` | `false` | Hyprland, PipeWire, NetworkManager, Bluetooth + Blueman, UPower, udisks2, power-profiles-daemon, gvfs, polkit, portais (Hyprland + GTK), PAM do hyprlock, fontes, gpu-screen-recorder |
+| `enable` | `false` | Hyprland, PipeWire, NetworkManager, Bluetooth, UPower, udisks2, power-profiles-daemon, gvfs, polkit, portais (Hyprland + GTK), PAM do hyprlock, fontes, gpu-screen-recorder |
 | `language` | `"pt"` | `pt` ou `en`: GRUB, mensagens do Plymouth, greeter |
 | `homeUsers` | `[ ]` | usuários que recebem `programs.monolith.enable` (módulo NixOS do Home Manager) |
 | `battery.chargeLimit` | `null` | limite de carga inicial em %; Configurações > Bateria muda depois |

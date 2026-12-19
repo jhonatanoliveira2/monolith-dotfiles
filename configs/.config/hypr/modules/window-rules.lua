@@ -28,14 +28,13 @@ hl.window_rule({
     float = true,
 })
 
--- Monolith Settings (Quickshell FloatingWindow)
+-- Monolith Settings (Quickshell FloatingWindow): no size here, the window sizes itself from the monitor
 hl.window_rule({
     name = "monolith-settings",
     match = {
         title = "^Monolith Settings$",
     },
     float = true,
-    size = "1000 660",
     center = true,
 })
 

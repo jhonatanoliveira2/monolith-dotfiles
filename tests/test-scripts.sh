@@ -32,7 +32,7 @@ exit 22
 SH
 chmod +x "$BIN/curl"
 requests() { sort -u "$FAKE/requests" 2>/dev/null | tr '\n' ' '; }
-fresh() { rm -f "$FAKE"/*; export XDG_CACHE_HOME="$TMP/cache-$RANDOM" HOME="$TMP/home"; mkdir -p "$HOME"; }
+fresh() { rm -f "${FAKE:?}"/*; export XDG_CACHE_HOME="$TMP/cache-$RANDOM" HOME="$TMP/home"; mkdir -p "$HOME"; }
 run() { FAKE="$FAKE" PATH="$BIN:$PATH" bash "$@"; }
 
 echo "== lyrics.sh"
@@ -180,7 +180,7 @@ if command -v flock >/dev/null 2>&1; then
     # fakes: every call is logged in $LOCKLOG; the fake quickshell does what $FAKE_QS says
     cat >"$LB/quickshell" <<'SH'
 #!/usr/bin/env bash
-echo "quickshell $* PAM=$MONOLITH_LOCK_PAM PRIMARY=$MONOLITH_LOCK_PRIMARY RO=$MONOLITH_SETTINGS_READONLY SHOTS=$(ls "$XDG_RUNTIME_DIR/monolith-lock" | grep -c '\.ppm$')" >>"$LOCKLOG"
+echo "quickshell $* PAM=$MONOLITH_LOCK_PAM PRIMARY=$MONOLITH_LOCK_PRIMARY RO=$MONOLITH_SETTINGS_READONLY SHOTS=$(ls "$XDG_RUNTIME_DIR/monolith-lock" | grep -c '\.ppm$') WALLS=$(ls "$XDG_RUNTIME_DIR/monolith-lock" | grep -c '\.wall$') W1=$(cat "$XDG_RUNTIME_DIR/monolith-lock/DP-1.wall" 2>/dev/null)" >>"$LOCKLOG"
 case $FAKE_QS in
     lock)  : >"$XDG_RUNTIME_DIR/monolith-lock/secure"; sleep 0.2; exit 0 ;;
     crash) : >"$XDG_RUNTIME_DIR/monolith-lock/secure"; exit 3 ;;
@@ -197,6 +197,13 @@ case "$*" in
 esac
 SH
     printf '#!/bin/sh\nfor a; do out=$a; done\n: >"$out"\n' >"$LB/grim"
+    # awww: what each monitor shows (a path with a colon and a space; HDMI-A-1 shows a plain colour)
+    cat >"$LB/awww" <<'SH'
+#!/bin/sh
+[ "$1" = query ] || exit 1
+echo ": DP-1: 1920x1080, scale: 1, currently displaying: image: $HOME/walls/dots: night 1.png"
+echo ": HDMI-A-1: 1920x1080, scale: 1, currently displaying: color: 000000"
+SH
     chmod +x "$LB"/*
     lockrun() {
         local h="$TMP/lockhome-$RANDOM"
@@ -206,12 +213,15 @@ SH
         [[ -n ${SETTINGS_JSON:-} ]] && printf '%s\n' "$SETTINGS_JSON" >"$h/.local/state/quickshell-monolith/settings.json"
         [[ ${NO_QML:-} == 1 ]] && rm -f "$h/.config/quickshell/lock.qml"
         [[ -n ${NOTHING_JSON:-} ]] && { mkdir -p "$h/.config/monolith"; printf '%s\n' "$NOTHING_JSON" >"$h/.config/monolith/nothing.json"; }
+        mkdir -p "$h/walls" && : >"$h/walls/dots: night 1.png"
+        [[ ${BAD_RUN:-} == 1 ]] && : >"$h/run/monolith-lock"
         env -i PATH="$LB:$PATH" HOME="$h" XDG_RUNTIME_DIR="$h/run" LOCKLOG="$LOCKLOG" FAKE_QS="${FAKE_QS:-lock}" FAKE_PRIMARY="${FAKE_PRIMARY:-}" \
             timeout 20 bash "$L" 2>/dev/null
     }
     FAKE_QS=lock FAKE_PRIMARY=DP-1 lockrun
     check "locks with lock.qml (read-only settings, PAM service chosen)" grep -q "^quickshell -p $LOCKHOME/.config/quickshell/lock.qml PAM=\(hyprlock\|login\) PRIMARY=DP-1 RO=1" "$LOCKLOG"
     check "every monitor is captured before locking" grep -q "SHOTS=2" "$LOCKLOG"
+    check "default theme: no wallpaper note (the screenshot is the background)" grep -q "WALLS=0" "$LOCKLOG"
     check "... and the captures are gone after the unlock" bash -c "! compgen -G '$LOCKHOME/run/monolith-lock/*.ppm'"
     check "a clean unlock does not start hyprlock" bash -c "! grep -qx hyprlock '$LOCKLOG'"
     FAKE_QS=lock FAKE_PRIMARY="" lockrun
@@ -219,6 +229,8 @@ SH
     # Nothing theme: a black lock, and nothing on the screen is captured (privacy)
     NOTHING_JSON='{ "defaults": { "enabled": true } }' FAKE_QS=lock lockrun
     check "Nothing theme on: no monitor is captured" grep -q "SHOTS=0" "$LOCKLOG"
+    check "Nothing theme on: the wallpaper each monitor shows is noted for the blurred background" grep -q "WALLS=1 W1=$LOCKHOME/walls/dots: night 1.png$" "$LOCKLOG"
+    check "... and the notes are gone after the unlock" bash -c "! compgen -G '$LOCKHOME/run/monolith-lock/*.wall'"
     NOTHING_JSON='{ "defaults": { "enabled": true } }' SETTINGS_JSON='{ "nothing": { "enabled": false } }' FAKE_QS=lock lockrun
     check "Nothing turned off in Settings: the monitors are captured" grep -q "SHOTS=2" "$LOCKLOG"
     NOTHING_JSON='{ "defaults": { "enabled": false } }' SETTINGS_JSON='{ "nothing": { "enabled": true } }' FAKE_QS=lock lockrun
@@ -233,6 +245,8 @@ SH
     check "unreadable settings.json: still the MONOLITH lock" grep -q "^quickshell" "$LOCKLOG"
     NO_QML=1 lockrun
     is "no lock.qml: hyprlock" "$(cat "$LOCKLOG")" "hyprlock"
+    BAD_RUN=1 lockrun
+    is "the run folder cannot be made (not ours, or a file in the way): still locks, with hyprlock" "$(cat "$LOCKLOG")" "hyprlock"
     t0=$SECONDS; FAKE_QS=hang lockrun
     check "lock.qml never locks: hyprlock after the 5 s watchdog" grep -qx hyprlock "$LOCKLOG"
     (( SECONDS - t0 < 12 )) && ok "... without waiting for the hung process" || ko "... without waiting for the hung process"

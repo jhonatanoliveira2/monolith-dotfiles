@@ -4,6 +4,10 @@ import "../core"
 import "../services"
 import "../components"
 
+// Bluetooth menu of the bar: the everyday things only - on / off, a search for devices nearby, a click connects
+// or disconnects (a new device is paired, trusted and connected), a right click removes one, and the pairing
+// agent's questions (confirm a code, type a PIN). Trust, automatic reconnection, visibility and each device's
+// details live in Settings > Bluetooth (the last button). Everything goes through services/Bt.qml.
 MenuWindow {
     menu: "bluetooth"
     hoverScroll: true
@@ -72,21 +76,28 @@ MenuWindow {
             }
         }
 
-        Section { width: parent.width; text: Strings.t("devices"); visible: Bt.enabled && Bt.devices.length > 0 }
+        Section { width: parent.width; text: Strings.t("devices"); visible: Bt.enabled }
+        Txt {
+            visible: Bt.enabled && Bt.devices.length === 0
+            width: parent.width; leftPadding: 10; topPadding: 6; bottomPadding: 6
+            text: Bt.discovering ? Strings.t("btScanning") : Strings.t("btNone")
+            color: Theme.grayMid; font.bold: false
+        }
         Repeater {
             model: Bt.enabled ? Bt.devices : []
             delegate: ListRow {
                 required property var modelData
                 width: parent.width
-                icon: modelData.connected ? Theme.glyph.btConn : Theme.glyph.btOn
+                icon: Bt.glyph(modelData)
                 title: String(modelData.name || modelData.address)
                 subtitle: Bt.status(modelData)
+                trailing: modelData.connected && modelData.batteryAvailable ? "" : modelData.paired ? "" : Strings.t(Bt.kind(modelData).key)
                 dim: Bt.busy(modelData)
                 selected: modelData.connected
                 onClicked: m => { if (m.button === Qt.RightButton) Bt.forget(modelData); else Bt.activate(modelData) }
             }
         }
         Item { width: 1; height: 6 }
-        Btn { text: Strings.t("manager"); onActivated: { Popups.close(); Quickshell.execDetached(["blueman-manager"]) } }
+        Btn { text: Strings.t("btSettings"); icon: Theme.glyph.cog; onActivated: Popups.openApp("bluetooth") }
     }
 }

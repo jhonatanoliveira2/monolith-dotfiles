@@ -315,7 +315,6 @@ Singleton {
         tog("bluetooth", "general", "btOn", ["Bluetooth", "Bluetooth"], "bluetooth sem fio wireless", () => Bt.enabled, v => Bt.setEnabled(v), { when: () => Bt.present }),
         tog("network", "general", "wifi", ["Wi-Fi", "Wi-Fi"], "wifi rede wireless internet", () => Net.wifiEnabled, v => Net.setWifi(v), { when: () => Net.hasWifi }),
         btn("network", "general", "rescan", ["Procurar redes", "Scan networks"], "wifi scan procurar", () => Net.scan(true), { when: () => Net.hasWifi }),
-        btn("network", "general", "netAdv", ["Editor de conexões", "Connection editor"], "nm-connection-editor iwctl networkctl avançado advanced vpn", () => Net.advanced(), { when: () => Net.available }),
 
         // ── appearance: bar clock (the quick menu editor is drawn by PageAppearance) ──
         tog("appearance", "clock", "clock24", ["Formato 24 horas", "24-hour format"], "relógio hora clock time 12h am pm", () => Settings.clock24, v => Settings.clock24 = v),

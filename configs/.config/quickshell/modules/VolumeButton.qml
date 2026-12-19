@@ -14,5 +14,5 @@ MenuButton {
         while (Math.abs(acc) >= 60) { Audio.nudge(acc > 0 ? Config.volumeStep : -Config.volumeStep); acc -= acc > 0 ? 60 : -60 }
     }
     BarTxt { text: Audio.glyph(); color: Audio.muted ? BarTheme.grayMid : BarTheme.grayLight; font.pixelSize: Theme.barIcon }
-    BarTxt { text: Math.round(Audio.volume * 100) + "%"; color: Audio.muted ? BarTheme.grayMid : BarTheme.grayLight; visible: !root.vertical }   // icon only on a side bar
+    BarValue { value: Math.round(Audio.volume * 100); unit: "%"; color: Audio.muted ? BarTheme.grayMid : BarTheme.grayLight; visible: !root.vertical }   // icon only on a side bar
 }

@@ -10,8 +10,10 @@ MenuButton {
     // side bar: the clock opens the whole center menu at the top centre (the calendar is in its Dashboard)
     menu: root.vertical && Settings.centerMenu ? "center" : "calendar"
     SystemClock { id: clock; precision: /s/.test(Settings.clockPattern.replace(/'[^']*'/g, "")) ? SystemClock.Seconds : SystemClock.Minutes }
+    // default theme: the one element that leads (a step larger, full white, Bold over the SemiBold modules)
     BarTxt { visible: !root.vertical; text: Qt.formatDateTime(clock.date, Settings.clockPattern)
-             font.family: Theme.fontDot; font.pixelSize: Theme.nothing && Nothing.hasDot ? 17 : Theme.fontSize
+             color: Theme.nothing ? BarTheme.grayLight : BarTheme.white
+             font.family: Theme.fontDot; font.pixelSize: Theme.nothing && Nothing.hasDot ? 17 : Theme.barClockSize
              font.weight: Theme.nothing && Nothing.hasDot ? Font.Black : Font.Bold }
     // side bar: hours over minutes; Nothing theme: in Doto, minutes dimmer (as NIHIL Shell's bar clock)
     readonly property bool dots: root.vertical && Theme.nothing && Nothing.hasDot

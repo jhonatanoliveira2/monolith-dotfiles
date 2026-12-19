@@ -111,7 +111,7 @@ has() { command -v "$1" >/dev/null 2>&1; }
 
 # ── record ──────────────────────────────────────────────────────────────────
 safe_rel() { [[ -n $1 && $1 != /* && $1 != *..* ]]; }
-in_manifest() { [[ -f $MANIFEST ]] && cut -f2 "$MANIFEST" | grep -Fxq -- "$1"; }
+in_manifest() { [[ -f $MANIFEST ]] && grep -Fxq -- "$1" < <(cut -f2 "$MANIFEST"); }
 record() { in_manifest "$2" || printf '%s\t%s\n' "$1" "$2" >>"$MANIFEST"; }
 
 # put <part> <rel> <source> [mode]: write a file (or a whole folder) into the home atomically. Something that
@@ -130,7 +130,7 @@ put() {
     fi
     tmp="$dst.monolith-tmp.$$"
     rm -rf -- "$tmp"
-    cp -r -- "$src" "$tmp"
+    cp -R -- "$src" "$tmp"
     [[ -d $tmp ]] || chmod "$mode" -- "$tmp"
     rm -rf -- "$dst"
     mv -fT -- "$tmp" "$dst"
@@ -187,7 +187,7 @@ gset() { # gset <part> <key> <value>: remember the previous value once, then set
     [[ $cur == "$val" || $cur == "'$val'" ]] && return 0
     if (( OPT_DRY )); then ui_info "$(t nt.would_gset "$key" "$val")"; return 0; fi
     mkdir -p -- "$NT_STATE"
-    [[ -f $GSET ]] && cut -f2 "$GSET" | grep -Fxq -- "$key" || printf '%s\t%s\t%s\n' "$part" "$key" "$cur" >>"$GSET"
+    [[ -f $GSET ]] && grep -Fxq -- "$key" < <(cut -f2 "$GSET") || printf '%s\t%s\t%s\n' "$part" "$key" "$cur" >>"$GSET"
     "${GS_RUN[@]}" gsettings set "$SCHEMA" "$key" "$val" >>"$LOG_FILE" 2>&1 || warn "$(t nt.gset_failed "$key")"
 }
 gset_restore() { # previous values are in gsettings' own syntax ('Adwaita', 24)

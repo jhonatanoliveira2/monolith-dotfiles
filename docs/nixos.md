@@ -201,7 +201,7 @@ Standalone Home Manager works too: import `monolith.homeManagerModules.default` 
 
 | Option | Default | What it does |
 |---|---|---|
-| `enable` | `false` | Hyprland, PipeWire, NetworkManager, Bluetooth + Blueman, UPower, udisks2, power-profiles-daemon, gvfs, polkit, portals (Hyprland + GTK), hyprlock PAM, fonts, gpu-screen-recorder |
+| `enable` | `false` | Hyprland, PipeWire, NetworkManager, Bluetooth, UPower, udisks2, power-profiles-daemon, gvfs, polkit, portals (Hyprland + GTK), hyprlock PAM, fonts, gpu-screen-recorder |
 | `language` | `"pt"` | `pt` or `en`: GRUB, Plymouth prompts, greeter |
 | `homeUsers` | `[ ]` | users that get `programs.monolith.enable` (Home Manager NixOS module) |
 | `battery.chargeLimit` | `null` | initial charge limit in %; Settings > Battery changes it later |

@@ -164,47 +164,64 @@ MenuWindow {
             { icon: Theme.glyph.note, label: "Player" }
         ]
         readonly property int tab: Math.max(0, Math.min(tabs.length - 1, Settings.centerTab))
+        // default: a segmented track whose thumb slides to the open tab; Nothing: uppercase tabs with an LED,
+        // the open one outlined (it jumps there, the theme's motion is stepped)
         Item {
-            width: parent.width; height: 34
+            id: tabBar
+            width: parent.width; height: Theme.nothing ? 36 : 40
+            readonly property real cell: (width - 8) / col.tabs.length
+            Rectangle {
+                visible: !Theme.nothing
+                anchors.fill: parent
+                radius: Theme.radius + 2
+                color: Theme.tint(0.04)
+                border.width: 1; border.color: Theme.line
+            }
+            Rectangle {
+                id: thumb
+                y: 4; height: parent.height - 8
+                width: tabBar.cell
+                x: 4 + tabBar.cell * col.tab
+                radius: Theme.nothing ? height / 2 : Theme.radius
+                color: Theme.nothing ? "transparent" : Theme.tint(0.11)
+                border.width: 1; border.color: Theme.nothing ? Theme.grayMid : Theme.tint(0.10)
+                Behavior on x { enabled: !Theme.nothing
+                                NumberAnimation { duration: Theme.dur(240); easing.type: Easing.BezierSpline; easing.bezierCurve: Theme.easeOut } }
+            }
             Row {
                 id: tabRow
-                anchors.fill: parent
+                x: 4; y: 4; width: parent.width - 8; height: parent.height - 8
                 Repeater {
                     model: col.tabs
                     delegate: Item {
+                        id: tabItem
                         required property var modelData
                         required property int index
-                        width: tabRow.width / col.tabs.length; height: tabRow.height
+                        width: tabBar.cell; height: tabRow.height
                         readonly property bool current: col.tab === index
-                        Rectangle { anchors { fill: parent; margins: 2 } radius: Theme.radius; color: tabHov.hovered && !parent.current ? Theme.hover : "transparent" }
-                        Led {             // Nothing theme: the open tab has a lit LED before its name
-                            visible: Theme.nothing
-                            anchors { right: tabLabel.left; rightMargin: 8; verticalCenter: parent.verticalCenter }
-                            width: 5; height: 5; lit: parent.current
-                        }
-                        Txt {
-                            id: tabLabel
+                        Rectangle { anchors.fill: parent; radius: Theme.nothing ? height / 2 : Theme.radius
+                                    color: tabHov.hovered && !parent.current ? Theme.hover : "transparent"
+                                    Behavior on color { ColorAnimation { duration: Theme.dur(100) } } }
+                        Row {
                             anchors.centerIn: parent
-                            text: Theme.nothing ? modelData.label.toUpperCase() : modelData.icon + "  " + modelData.label
-                            font.letterSpacing: Theme.nothing ? 1.5 : 0
-                            color: parent.current ? Theme.white : Theme.grayMid
-                            Behavior on color { ColorAnimation { duration: Theme.dur(150) } }
+                            spacing: 8
+                            Led { visible: Theme.nothing; width: 5; height: 5; anchors.verticalCenter: parent.verticalCenter; lit: tabItem.current }
+                            Txt { visible: !Theme.nothing; anchors.verticalCenter: parent.verticalCenter; text: modelData.icon
+                                  color: tabItem.current ? Theme.white : Theme.grayMid }
+                            Txt {
+                                anchors.verticalCenter: parent.verticalCenter
+                                text: Theme.nothing ? modelData.label.toUpperCase() : modelData.label
+                                font.letterSpacing: Theme.nothing ? 1.5 : 0
+                                color: tabItem.current ? Theme.white : tabHov.hovered ? Theme.grayLight : Theme.grayMid
+                                Behavior on color { ColorAnimation { duration: Theme.dur(140) } }
+                            }
                         }
-                        HoverHandler { id: tabHov }
+                        HoverHandler { id: tabHov; cursorShape: Qt.PointingHandCursor }
                         TapHandler { onTapped: Settings.centerTab = index }
                     }
                 }
             }
-            Rectangle { anchors { left: parent.left; right: parent.right; bottom: parent.bottom } height: 1; color: Theme.line }
-            // the underline slides to the open tab
-            Rectangle {
-                visible: !Theme.nothing
-                anchors.bottom: parent.bottom
-                height: 2; radius: 1; color: Theme.accent
-                width: tabRow.width / col.tabs.length * 0.5
-                x: tabRow.width / col.tabs.length * (col.tab + 0.25)
-                Behavior on x { NumberAnimation { duration: Theme.dur(260); easing.type: Easing.OutCubic } }
-            }
+            Rectangle { visible: Theme.nothing; anchors { left: parent.left; right: parent.right; bottom: parent.bottom } height: 1; color: Nothing.line }
         }
         // only the open tab exists; it is rebuilt on every switch, so its cards play their entry animation again
         Loader {

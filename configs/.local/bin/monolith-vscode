@@ -56,7 +56,7 @@ for entry in "${EDITORS[@]}"; do
     [[ -e $marker && $FORCE == 0 ]] && continue
     say "$bin:"
     seed_settings "$CONFIG_DIR/$dir/User/settings.json" || { failed=1; continue; }
-    if "$bin" --list-extensions 2>/dev/null | grep -qix "$EXTENSION"; then
+    if grep -qix -- "$EXTENSION" <<<"$("$bin" --list-extensions 2>/dev/null)"; then
         say "  $EXTENSION already installed"
     elif "$bin" --install-extension "$EXTENSION" >/dev/null 2>&1; then
         say "  $EXTENSION installed (run \"Reload Vibrancy\" in VS Code if the window is not translucent)"

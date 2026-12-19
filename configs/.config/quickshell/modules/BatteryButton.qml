@@ -33,6 +33,6 @@ MenuButton {
             onRunningChanged: if (!running) pos = -1
         }
     }
-    BarTxt { text: Math.round(Battery.pct) + (root.dots && root.vertical ? "" : "%"); color: Battery.low ? BarTheme.white : BarTheme.grayLight
-             font.pixelSize: Settings.barVertical ? Theme.small : Theme.fontSize }
+    BarValue { value: Math.round(Battery.pct); unit: root.dots && root.vertical ? "" : "%"; color: Battery.low ? BarTheme.white : BarTheme.grayLight
+               size: Settings.barVertical ? Theme.small : Theme.fontSize }
 }

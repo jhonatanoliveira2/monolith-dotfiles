@@ -23,3 +23,6 @@ PageInput 1.0 PageInput.qml
 EqCard 1.0 EqCard.qml
 PageWidgets 1.0 PageWidgets.qml
 NoiseCard 1.0 NoiseCard.qml
+Panel 1.0 Panel.qml
+Facts 1.0 Facts.qml
+ExpandRow 1.0 ExpandRow.qml

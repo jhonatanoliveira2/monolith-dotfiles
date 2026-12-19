@@ -10,11 +10,17 @@
 #     misc:allow_session_lock_restore in hypr/modules/core.lua).
 # Only one lock at a time (flock). Before locking, every monitor is captured (grim, PPM, in
 # $XDG_RUNTIME_DIR/monolith-lock, a folder only the user can read) for the default theme's blurred background;
-# the captures are deleted when the lock ends. The Nothing theme's lock is black (dot grid, halftone corner) and
-# nothing on the screen is captured then (privacy).
+# the captures are deleted when the lock ends. With the Nothing theme nothing on the screen is captured (privacy):
+# its lock shows the wallpaper each monitor displays (awww / swww query, the dot-matrix copy when the theme draws
+# one), blurred, under its dot grid; the path is noted in $RUN/<monitor>.wall, deleted with the lock as well.
 set -u
 RUN="${XDG_RUNTIME_DIR:-/tmp}/monolith-lock"
-mkdir -p "$RUN" && chmod 700 "$RUN" || exit 1
+# a run folder that cannot be made or is not ours (another user made /tmp/monolith-lock): lock anyway, with
+# hyprlock - the session is never left open
+if ! { mkdir -p "$RUN" && [[ -O $RUN && ! -L $RUN ]] && chmod 700 "$RUN"; } 2>/dev/null; then
+    pidof hyprlock >/dev/null 2>&1 || exec hyprlock
+    exit 0
+fi
 exec 9>"$RUN/flock"
 flock -n 9 || exit 0                      # already locked (or locking)
 pidof hyprlock >/dev/null 2>&1 && exit 0
@@ -23,7 +29,7 @@ SETTINGS="${XDG_STATE_HOME:-$HOME/.local/state}/quickshell-monolith/settings.jso
 LOCK_QML="${XDG_CONFIG_HOME:-$HOME/.config}/quickshell/lock.qml"
 QS=$(command -v quickshell || command -v qs || true)
 
-cleanup() { rm -f "$RUN"/*.ppm "$RUN/secure"; }
+cleanup() { rm -f "$RUN"/*.ppm "$RUN"/*.wall "$RUN/secure"; }
 fallback() { cleanup; exec hyprlock; }
 
 engine=monolith
@@ -59,6 +65,15 @@ cleanup
 if [[ $nothing != true ]] && command -v grim >/dev/null 2>&1; then
     for o in $outputs; do grim -t ppm -o "$o" "$RUN/$o.ppm" 2>/dev/null & done
     wait
+elif [[ $nothing == true ]]; then
+    ww=$(command -v awww || command -v swww || true)
+    if [[ -n $ww ]]; then
+        # ": DP-1: 1920x1080, scale: 1, currently displaying: image: /path" (a plain colour has no image)
+        "$ww" query 2>/dev/null | sed -n 's/^: \([^:]*\): .*currently displaying: image: \(.*\)$/\1\t\2/p' |
+            while IFS=$'\t' read -r o img; do
+                [[ -n $o && $o != */* && -r $img ]] && printf '%s' "$img" >"$RUN/$o.wall"
+            done
+    fi
 fi
 
 MONOLITH_SETTINGS_READONLY=1 MONOLITH_LOCK_PAM=$pam MONOLITH_LOCK_PRIMARY=$primary \

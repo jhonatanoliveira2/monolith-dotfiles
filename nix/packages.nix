@@ -7,7 +7,6 @@ pkgs: {
     quickshell
     hyprlock
     hypridle
-    lxqt.lxqt-policykit # autostart.lua: lxqt-policykit-agent
     qt6Packages.qt6ct # environment.lua: QT_QPA_PLATFORMTHEME=qt6ct
     git
     # launcher, terminal, shell
@@ -38,8 +37,6 @@ pkgs: {
     pulseaudio # pactl only (the server is PipeWire's pipewire-pulse)
     playerctl
     brightnessctl
-    networkmanagerapplet # nm-connection-editor
-    blueman
     bluez # bluetoothctl
     curl
     udisks # udisksctl: SMART / NVMe wear in Settings > Storage

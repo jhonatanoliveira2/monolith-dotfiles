@@ -80,7 +80,7 @@ build_plymouth() {
 build_greeter() {
     local out=$1 c
     mkdir -p "$out/components"
-    cp -r "$ROOT/greeter/." "$out/"
+    cp -R "$ROOT/greeter/." "$out/"
     for c in Txt Btn Avatar; do cp "$ROOT/configs/.config/quickshell/components/$c.qml" "$out/components/"; done
 }
 

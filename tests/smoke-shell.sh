@@ -119,7 +119,8 @@ for k in Tab Tab Tab Tab T T T; do key "$k"; sleep 0.25; done
 key Escape; sleep 0.5
 ipc capture open screen; sleep 1.2
 key Return; sleep 2
-shot=$(compgen -G "$TMP/home/Pictures/*.png" | head -n 1)
+# the default folder is ~/Pictures/Screenshots (sorted into a subfolder per app when that is on)
+shot=$(find "$TMP/home/Pictures" -type f -name '*.png' 2>/dev/null | head -n 1)
 [[ -n $shot ]] && [[ $(head -c 8 "$shot" | od -An -tx1 | tr -d ' \n') == 89504e470d0a1a0a ]] && ok "a screenshot is saved from the overlay (PNG)" || ko "no screenshot was saved by the overlay"
 [[ -n $shot ]] && { ipc capture edit "$shot"; sleep 1; key Escape; sleep 0.5; }
 # the clipboard history (clip/): two copies go through the watchers into the list; the overlay pins the older one

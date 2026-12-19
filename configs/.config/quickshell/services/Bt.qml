@@ -90,7 +90,8 @@ Singleton {
         scanRetries = 0
         retryScan.stop()
         adapter.discovering = on
-        if (on) stopScan.restart(); else stopScan.stop()
+        // BlueZ may refuse to start (busy with a connection): retryScan checks shortly and asks again
+        if (on) { stopScan.restart(); retryScan.restart() } else stopScan.stop()
     }
 
     function status(d) {
@@ -121,7 +122,97 @@ Singleton {
         else { if (!d.trusted) d.trusted = true; d.connect() }
         watch.restart()
     }
-    function forget(d) { if (d && (d.paired || d.trusted)) d.forget() }
+    function forget(d) {
+        if (!d || !(d.paired || d.trusted)) return
+        if (target === d) { watch.stop(); target = null }
+        console.log("[bt] removing", label(d), d.address)
+        d.forget()
+    }
+    // the same operations one by one (Settings: each device's own buttons)
+    function pair(d) {
+        if (!d || d.paired || busy(d)) return
+        message = ""; target = d; retried = false; sawBusy = false; op = "pair"
+        if (!adapter.pairable) adapter.pairable = true
+        d.pair()
+        watch.restart()
+    }
+    function connect(d) {
+        if (!d || d.connected || busy(d)) return
+        if (!d.paired) { pair(d); return }
+        message = ""; target = d; sawBusy = false; op = "connect"
+        d.connect()
+        watch.restart()
+    }
+    function disconnect(d) {
+        if (!d || !d.connected || busy(d)) return
+        message = ""; target = d; sawBusy = false; op = "disconnect"
+        d.disconnect()
+        watch.restart()
+    }
+    // Trusted: BlueZ lets the device connect by itself, and monolith-bt-reconnect brings it back after a boot,
+    // a resume or a link loss; an untrusted device is never reconnected without a click
+    function setTrusted(d, on) { if (d && d.trusted !== on) d.trusted = on }
+    // BlueZ can refuse it (org.bluez.Error.Failed, e.g. the controller's policy): checked shortly after
+    property bool discoverableWanted: false
+    function setDiscoverable(on) {
+        if (!enabled) return
+        message = ""
+        discoverableWanted = on
+        adapter.discoverable = on
+        discoverableCheck.restart()
+    }
+    Timer {
+        id: discoverableCheck
+        interval: 3000
+        onTriggered: if (root.present && root.adapter.discoverable !== root.discoverableWanted) {
+            root.message = Strings.t("btDiscoverableFail")
+            console.warn("[bt] the adapter did not become", root.discoverableWanted ? "discoverable" : "hidden")
+        }
+    }
+
+    // what kind of device it is: BlueZ's Icon property (freedesktop icon names), as a glyph and a label key
+    function kind(d) {
+        const i = String(d && d.icon || "")
+        if (/headset|headphone/.test(i)) return { glyph: 0xf02cb, key: "btKindHeadphones" }
+        if (/audio-card|speaker/.test(i)) return { glyph: 0xf04c3, key: "btKindSpeaker" }
+        if (/keyboard/.test(i)) return { glyph: 0xf030c, key: "btKindKeyboard" }
+        if (/mouse/.test(i)) return { glyph: 0xf037d, key: "btKindMouse" }
+        if (/gaming|joystick/.test(i)) return { glyph: 0xf0297, key: "btKindGamepad" }
+        if (/tablet/.test(i)) return { glyph: 0xf04f7, key: "btKindTablet" }
+        if (/phone/.test(i)) return { glyph: 0xf011c, key: "btKindPhone" }
+        if (/computer/.test(i)) return { glyph: 0xf0379, key: "btKindComputer" }
+        if (/camera|video/.test(i)) return { glyph: 0xf0100, key: "btKindCamera" }
+        if (/printer/.test(i)) return { glyph: 0xf042a, key: "btKindPrinter" }
+        return { glyph: 0xf00af, key: "btKindOther" }
+    }
+    function glyph(d) { return Theme.g(kind(d).glyph) }
+
+    // ── automatic reconnection (monolith-bt-reconnect, a user unit; configs/.config/systemd/user on Arch,
+    //    monolith.bluetooth.autoReconnect on NixOS) ──
+    // state: "active" | "inactive" | "masked" | "missing" | "" (not read yet)
+    property string reconnectState: ""
+    property bool reconnectBusy: false
+    readonly property string reconnectUnit: "monolith-bt-reconnect.service"
+    function readReconnect() {
+        Jobs.run("bt", ["sh", "-c", 'systemctl --user cat "$1" >/dev/null 2>&1 || { echo missing; exit 0; }; '
+                        + 'e=$(systemctl --user is-enabled "$1" 2>/dev/null); [ "$e" = masked ] && { echo masked; exit 0; }; '
+                        + 'systemctl --user is-active "$1" 2>/dev/null; exit 0', "sh", reconnectUnit], { timeout: 10000 }, (ok, out) => {
+            root.reconnectState = ok ? out.trim().split("\n").pop() : ""
+        })
+    }
+    // off: disabled (Arch, a unit of the user) or masked (NixOS, a unit of the system); on: the reverse
+    function setAutoReconnect(on) {
+        if (reconnectBusy) return
+        message = ""
+        reconnectBusy = true
+        const cmd = on ? 'systemctl --user unmask "$1" 2>/dev/null; systemctl --user enable --now "$1" 2>/dev/null || systemctl --user start "$1"'
+                       : 'systemctl --user disable --now "$1" 2>/dev/null || systemctl --user mask --now "$1"'
+        Jobs.run("bt", ["sh", "-c", cmd, "sh", reconnectUnit], { timeout: 20000 }, (ok, out, err) => {
+            root.reconnectBusy = false
+            if (!ok) root.message = Strings.t("btReconnectFail") + ": " + (Jobs.firstLine(err) || "systemctl")
+            root.readReconnect()
+        })
+    }
 
     function fail(d) {
         if (d.pairing) d.cancelPair()
@@ -138,9 +229,15 @@ Singleton {
         reqTimeout.stop()
         if (r.kind === "display") { if (!ok && target && target.pairing) target.cancelPair(); return }
         if (r.kind === "pin" || r.kind === "passkey") {
-            agent.write((ok ? String(value || "").trim() : "") + "\n")
+            agent.write((ok ? cleanPin(r.kind, value) : "") + "\n")
             if (!ok && target && target.pairing) target.cancelPair()
         } else agent.write(ok ? "yes\n" : "no\n")
+    }
+    // what goes to bluetoothctl's stdin is one line: a passkey is up to 6 digits, a legacy PIN up to 16 letters and
+    // digits; anything else (a newline above all, which would be a second bluetoothctl command) is dropped
+    function cleanPin(kind, value) {
+        const s = String(value || "")
+        return kind === "passkey" ? s.replace(/[^0-9]/g, "").slice(0, 6) : s.replace(/[^0-9A-Za-z]/g, "").slice(0, 16)
     }
     function ask(kind, code) {
         if (request && request.kind === kind) return            // readline redraws the same prompt
@@ -191,13 +288,15 @@ Singleton {
             // bluetoothctl exits when bluetoothd goes away: start it again, waiting longer each time it fails
             root.agentFails++
             agentRestart.interval = Math.min(300000, 5000 * Math.pow(2, root.agentFails - 1))
-            console.warn("[bt] pairing agent (bluetoothctl) exited", code, root.agentLast ? "- " + root.agentLast : "", "- restart in", agentRestart.interval / 1000, "s")
+            console.warn("[bt] pairing agent (bluetoothctl) exited", code, root.agentLast ? "- " + root.agentLast.replace(/\d{4,}/g, "####") : "", "- restart in", agentRestart.interval / 1000, "s")
             agentRestart.restart()
         }
     }
-    Timer { id: agentRestart; interval: 5000; onTriggered: if (root.present) agent.running = true }
-    Component.onCompleted: if (present) agent.running = true; else Qt.callLater(diagnose)
-    onPresentChanged: if (present && !agent.running) agent.running = true
+    // MONOLITH_BT_AGENT=0: no agent (tests and harnesses run next to the shell, whose agent must stay the default)
+    readonly property bool agentWanted: Quickshell.env("MONOLITH_BT_AGENT") !== "0"
+    Timer { id: agentRestart; interval: 5000; onTriggered: if (root.present && root.agentWanted) agent.running = true }
+    Component.onCompleted: if (present) { if (agentWanted) agent.running = true } else Qt.callLater(diagnose)
+    onPresentChanged: if (present && agentWanted && !agent.running) agent.running = true
     // BlueZ gives up on an unanswered agent request after ~30 s: reject before that
     Timer { id: reqTimeout; interval: 28000; onTriggered: root.reply(false) }
 
@@ -208,7 +307,12 @@ Singleton {
         interval: 500
         onTriggered: {
             if (!root.wantScan || !root.enabled || root.adapter.discovering) return
-            if (++root.scanRetries > 6) { root.wantScan = false; stopScan.stop(); return }
+            if (++root.scanRetries > 6) {
+                root.wantScan = false; stopScan.stop()
+                root.message = Strings.t("btScanFail")
+                console.warn("[bt] discovery did not start after", root.scanRetries - 1, "tries")
+                return
+            }
             root.adapter.discovering = true
             restart()
         }

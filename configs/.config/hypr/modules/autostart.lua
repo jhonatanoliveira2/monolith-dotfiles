@@ -3,7 +3,7 @@ hl.on("hyprland.start", function()
         "hypridle",
         "awww-daemon",
         "bash " .. os.getenv("HOME") .. "/.config/quickshell/scripts/start.sh",   -- quickshell without THP (less RAM)
-        "lxqt-policykit-agent",   -- from PATH: /usr/bin on Arch, the Nix profile on NixOS
+        -- no polkit agent here: the shell is the agent (quickshell/polkit/, its own authentication dialog)
         "wallpaper-menu --restore",
         -- clipboard history (cliphist; text and images) for the shell's clipboard overlay, Super+V
         "bash " .. os.getenv("HOME") .. "/.config/hypr/scripts/clipboard.sh watch",

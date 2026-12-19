@@ -166,7 +166,7 @@ report_advice() {
     fi
 
     # runtime advisories (informational, never fatal)
-    if command -v locale >/dev/null 2>&1 && ! locale -a 2>/dev/null | grep -qiE '^pt_BR\.utf-?8$'; then
+    if command -v locale >/dev/null 2>&1 && ! grep -qiE '^pt_BR\.utf-?8$' <<<"$(locale -a 2>/dev/null)"; then
         ui_warn "$(t deps.locale_missing)"
     fi
     local login_shell=${SHELL:-}

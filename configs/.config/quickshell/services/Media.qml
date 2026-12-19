@@ -43,6 +43,8 @@ Singleton {
         return paused || (l.length ? l[0] : null)
     }
     function choose(p) { chosen = p; sync() }
+    // a player picked by hand that closes is forgotten, not kept as a reference to a gone D-Bus object
+    onPlayersChanged: if (chosen && players.indexOf(chosen) < 0) chosen = null
 
     function sync() {
         if (!player) { position = 0; length = 0; return }
@@ -249,7 +251,8 @@ Singleton {
         repeat: true
         onTriggered: {
             const j = root.pending, p = j ? j.player : null
-            if (!p || ++j.tries > 16) { root.pending = null; stop(); return }
+            // the player may close meanwhile (a browser tab): never call a player that is gone
+            if (!p || root.players.indexOf(p) < 0 || ++j.tries > 16) { root.pending = null; stop(); return }
             const loaded = String(p.trackTitle || "") === j.title || j.tries > 8   // titles may differ slightly: give up matching
             if (!loaded) return
             if (p.isPlaying) { root.pending = null; stop(); return }

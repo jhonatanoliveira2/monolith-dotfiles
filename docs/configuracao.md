@@ -78,6 +78,10 @@ Para instalar ou desfazer a instalação, consulte o [guia de instalação](inst
 Menu `Super` → **Configurações** (ou `qs ipc call shell settings <página>`). Abas: Sistema, Tela, Hyprland, Barra,
 Áudio, Microfone, Widgets, Notificações, Rede, Bluetooth, Energia (só em notebooks), Armazenamento, Entrada e Atualização.
 
+- **Tamanho da janela**: no modo janela (Configurações > Sistema) a janela abre com 72 % × 80 % do monitor em foco
+  (tamanho lógico), entre 1000 × 660 e 1500 × 940 e nunca maior que a tela; o tamanho é definido ao abrir, então
+  não muda com ela aberta. A partir de 1200 px de largura a barra lateral fica mais larga e as páginas ganham mais
+  espaço. O modo sobreposição não mudou.
 - **Tela** e **Hyprland** aplicam as mudanças na hora pela API Lua do Hyprland (`hyprctl eval`) e as salvam em
   `~/.config/hypr/generated/monitors.lua` e `~/.config/hypr/generated/settings.lua`. O `hyprland.lua` carrega
   esses dois arquivos por último. Apague um arquivo para voltar aos seus `modules/*.lua`. Uma mudança de
@@ -156,8 +160,25 @@ Menu `Super` → **Configurações** (ou `qs ipc call shell settings <página>`)
 - **Tocadas recentemente**: clicar em uma faixa envia ela ao player atual via MPRIS (`OpenUri`) e aperta Play
   até ela começar, então players que só carregam a página (YouTube Music) também começam a tocar. Players sem
   `OpenUri` abrem no navegador.
+- **Rede** (também o botão *Configurações* do menu de rede) gerencia o NetworkManager por conta própria, sem o
+  nm-applet: a conexão atual com os detalhes (IP, gateway, DNS, MAC, sinal, segurança, banda e canal, taxa, BSSID,
+  velocidade do link, backend) e **Cancelar** / **Reconectar** / **Desconectar**; as redes ao alcance, com campo de
+  senha para uma rede protegida nova; as redes salvas, cada uma abrindo em conectar automaticamente, prioridade
+  (−/+), **Mostrar senha** (lida só quando pedida e esquecida ao ocultar), **Trocar senha**, **Conectar** e
+  **Esquecer** (pede confirmação). **Trocar senha** mantém o perfil (conectar automaticamente e prioridade), testa a
+  senha nova e devolve a antiga quando a rede a recusa. As senhas chegam ao NetworkManager pelo D-Bus ou pela
+  entrada padrão do nmcli, nunca pela linha de comando. O menu de rede da barra fica com o essencial: Wi-Fi liga /
+  desliga, a lista e entrar numa rede.
+- **Bluetooth** (também o botão *Configurações* do menu Bluetooth) substitui o blueman: o adaptador (nome,
+  **Procurar**, *Visível para outros dispositivos*, *Reconectar automaticamente*, que liga ou desliga o serviço
+  `monolith-bt-reconnect`), depois os dispositivos pareados e os encontrados na busca. Cada dispositivo abre com
+  endereço, tipo, estado, bateria, pareado / vinculado e a chave *Confiável*, com **Parear** (e **Cancelar** durante
+  o pareamento), **Conectar**, **Desconectar** e **Remover** (pede confirmação). Os pedidos de pareamento (confirmar
+  um código, digitar um PIN) vêm do próprio agente BlueZ do shell. O menu Bluetooth da barra fica com o essencial:
+  liga / desliga, os dispositivos, conectar / desconectar.
 - **Busca de Bluetooth** mantém o pedido ativo por 60 s: se o BlueZ derrubar a descoberta logo após iniciar, o
-  shell pede de novo sozinho, então um clique em **Procurar** basta.
+  shell pede de novo sozinho (a cada 0,5 s, até 6 vezes), então um clique em **Procurar** basta; se o BlueZ ainda
+  recusar, a página avisa. Quando o BlueZ recusa *Visível para outros dispositivos*, a página também avisa.
 
 ## Tela de bloqueio
 
@@ -165,19 +186,22 @@ Menu `Super` → **Configurações** (ou `qs ipc call shell settings <página>`)
 rodam `~/.config/hypr/scripts/lock.sh`, que abre a tela de bloqueio do MONOLITH: `~/.config/quickshell/lock.qml`, um
 processo do Quickshell separado (uma queda ou recarga do shell nunca desbloqueia a tela).
 
-- **Monitor principal** (Configurações > Tela, senão o que está em foco): o relógio (os dois pontos piscam), a data
-  com a semana ISO, uma saudação com o nome do perfil (Configurações > Perfil > *Mostrar na tela de bloqueio*),
-  notificações e clima, o campo de senha; à direita clima, o dia de hoje, um medidor (a GPU enquanto está acordada,
-  senão a CPU), a música tocando (some quando nada toca) e o card do sistema (CPU, memória, temperatura da GPU,
-  disco, CPU do último minuto); suspender, reiniciar e desligar no canto inferior direito (reiniciar e desligar
-  pedem um segundo clique). **Outros monitores**: o relógio e a data.
-- **Visual**: os dois temas têm as mesmas formas: relógio grande, clima e medidor em círculo, cards arredondados,
-  capa redonda e uma grade de pontos fraca. O tema padrão desfoca uma captura feita logo antes de bloquear (guardada
-  em `$XDG_RUNTIME_DIR/monolith-lock`, apagada ao desbloquear), com grade de pontos uniforme, as cores e a fonte do
-  tema de cores e anéis e barras contínuos; o tema Nothing é preto com grade de pontos e halftone no canto e, por
-  privacidade, nada da tela é capturado (não se tira captura), com números em Doto, anéis e barras de LEDs e a capa
-  em LEDs (ver [o tema Nothing](nothing-theme.pt-br.md)). O relógio usa Doto sempre que essa fonte está
-  instalada, e diminui quando chegaria aos cards.
+- **Dois layouts**, um por tema, sobre a mesma lógica (`lock/LockContent.qml`: fundo, relógio, senha;
+  `lock/LockDefault.qml`, `lock/LockNothing.qml`: o visual).
+  - **Tema padrão**: uma pilha centralizada no monitor principal (Configurações > Tela, senão o que está em foco):
+    um relógio grande e leve, a data, a foto e a saudação do perfil (Configurações > Perfil > *Mostrar na tela de
+    bloqueio*) e o campo de senha; embaixo, pequenos chips translúcidos com notificações, clima, bateria e a música
+    tocando (com tocar / pausar); suspender, reiniciar e desligar no canto inferior direito (reiniciar e desligar
+    pedem um segundo clique). O fundo é uma captura feita logo antes de bloquear (guardada em
+    `$XDG_RUNTIME_DIR/monolith-lock`, apagada ao desbloquear) que desfoca e escurece enquanto a tela aparece, com
+    grade de pontos uniforme; o fundo continua translúcido, nunca uma cor sólida.
+  - **Tema Nothing**: o painel: relógio em Doto, a data com a semana ISO, a saudação, notificações e clima, o campo
+    de senha em LEDs; à direita clima, o dia de hoje, um medidor (a GPU enquanto está acordada, senão a CPU), a
+    música tocando (some quando nada toca) e o card do sistema (CPU, memória, temperatura da GPU, disco, CPU do
+    último minuto). As partes acendem em etapas ao abrir. O fundo é o wallpaper atual, desfocado, escurecido e em
+    cinza, com grade de pontos e halftone no canto; por privacidade nada da tela é capturado (o `lock.sh` pergunta
+    ao `awww` / `swww` qual imagem cada monitor mostra e passa só o caminho dela).
+  - **Outros monitores**: o relógio e a data. O relógio diminui quando chegaria aos cards.
 - **Senha**: PAM, pelo serviço do hyprlock (`/etc/pam.d/hyprlock`) quando existe, senão `login`. Enter confere, Esc
   limpa o campo; senha errada deixa o campo vermelho e ele treme; Caps Lock mostra um aviso; com vários layouts de
   teclado, o campo mostra o atual (clique para trocar).
@@ -191,6 +215,24 @@ processo do Quickshell separado (uma queda ou recarga do shell nunca desbloqueia
 - **Testar com segurança**: deixe outro TTY logado (`Ctrl + Alt + F3`). Se a tela ficar bloqueada sem um campo que
   funcione, rode lá o `hyprlock` com `WAYLAND_DISPLAY` e `HYPRLAND_INSTANCE_SIGNATURE` da sessão, ou
   `hyprctl --instance 0 dispatch 'hl.dsp.exit()'` para encerrar a sessão.
+
+## Autenticação (polkit)
+
+Pedidos de senha de administrador (`pkexec`, limpeza do Armazenamento, discos, impressoras...) são respondidos pelo
+agente polkit do próprio shell (`quickshell/polkit/`, o `Quickshell.Services.Polkit` do Quickshell); o
+`lxqt-policykit` não é mais necessário nem iniciado.
+
+- **Janela**: centralizada no monitor em foco, acima de tudo, com o teclado enquanto está aberta. Mostra quem pede
+  (a mensagem e o id da ação vindos do polkit), como quem (Tab troca quando mais de um usuário pode responder) e o
+  pedido. Enter responde, Esc ou **Cancelar** cancela. Uma senha errada sacode o campo (padrão) ou o pisca em
+  vermelho (Nothing) e pede de novo; pedidos que chegam juntos aparecem um depois do outro. Cada tema tem a sua
+  pele (`SkinDefault.qml`, `SkinNothing.qml`) sobre a mesma lógica (`AuthDialog.qml`).
+- **A senha** vai direto para o helper do próprio polkit (o PAM roda lá): o shell não valida, não guarda e não
+  registra nada, nunca a põe numa linha de comando e esvazia o campo assim que ela é enviada, depois de uma falha e
+  quando o pedido termina. O polkitd não é substituído nem alterado.
+- **Outro agente**: se já houver um na sessão (por exemplo o de um ambiente de desktop), o do shell não consegue se
+  registrar: avisa uma vez e tenta de novo depois (15 s, depois mais, até 5 min). `MONOLITH_POLKIT=0` no ambiente
+  do shell o desliga. Linhas do log: `[polkit]` no log do Quickshell.
 
 ## Captura e gravação de tela
 
@@ -313,7 +355,7 @@ instalador junto com o `bluetooth.service`), faz isso sem o shell:
   desligado é tentado de novo em intervalos crescentes (2 s, 5 s, 10 s … até 2 min, e 5 min depois de meia hora;
   teclados, mouses e controles, que se reconectam sozinhos ao computador, com menos frequência). Fones esperam o
   PipeWire subir. Uma conexão por vez.
-- **O que ele respeita**: um dispositivo desconectado neste computador (menu, `bluetoothctl`, Blueman) fica
+- **O que ele respeita**: um dispositivo desconectado neste computador (menu, Configurações, `bluetoothctl`) fica
   desconectado até ser conectado de novo; um que desliga por conta própria (desligado, ou trocado para o celular)
   não é chamado repetidamente, e volta no próximo boot ou retomada, ou quando ele mesmo se reconecta. Desligar o
   Bluetooth ou suspender não esquece nada. Um dispositivo esquecido, despareado ou que deixa de ser confiável sai

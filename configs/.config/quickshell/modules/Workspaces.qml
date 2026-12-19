@@ -64,8 +64,14 @@ Item {
     onIdxChanged: place()
     onExtentChanged: place()
     Component.onCompleted: { place(); settled = true }
-    Behavior on a { enabled: root.settled; NumberAnimation { duration: Theme.dur(root.forward ? 340 : 170); easing.type: Easing.OutCubic } }
-    Behavior on b { enabled: root.settled; NumberAnimation { duration: Theme.dur(root.forward ? 170 : 340); easing.type: Easing.OutCubic } }
+    // default theme: quicker (switching is frequent, mostly from the keyboard) on the strong ease-out curve; the
+    // leading edge still runs ahead of the trailing one. Nothing theme: as it was.
+    readonly property int lead: Theme.nothing ? 170 : 150
+    readonly property int trail: Theme.nothing ? 340 : 260
+    Behavior on a { enabled: root.settled; NumberAnimation { duration: Theme.dur(root.forward ? root.trail : root.lead)
+                    easing.type: Theme.nothing ? Easing.OutCubic : Easing.BezierSpline; easing.bezierCurve: Theme.easeOut } }
+    Behavior on b { enabled: root.settled; NumberAnimation { duration: Theme.dur(root.forward ? root.lead : root.trail)
+                    easing.type: Theme.nothing ? Easing.OutCubic : Easing.BezierSpline; easing.bezierCurve: Theme.easeOut } }
 
     Rectangle {
         visible: root.idx >= 0
@@ -113,9 +119,10 @@ Item {
                     Behavior on color { ColorAnimation { duration: Theme.dur(140) } }
                     property real pulse: 1
                     opacity: slot.urgent ? pulse : 1
+                    // default theme: three pulses, then the dot stays lit (no endless motion); Nothing: as it was
                     SequentialAnimation on pulse {
                         running: slot.urgent && Config.animations
-                        loops: Animation.Infinite
+                        loops: Theme.nothing ? Animation.Infinite : 3
                         NumberAnimation { to: 0.3; duration: 500 }
                         NumberAnimation { to: 1; duration: 500 }
                     }

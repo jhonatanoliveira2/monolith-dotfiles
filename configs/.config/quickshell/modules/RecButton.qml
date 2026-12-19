@@ -14,7 +14,7 @@ BarItem {
     onClicked: Capture.stopRecording()
     Rectangle {
         width: 8; height: 8
-        radius: Theme.nothing ? 4 : 1
+        radius: 4
         color: Capture.recColor
     }
     BarTxt {

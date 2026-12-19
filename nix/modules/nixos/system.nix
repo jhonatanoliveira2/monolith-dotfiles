@@ -102,7 +102,6 @@ in
       networking.networkmanager.enable = mkDefault true;
       hardware.bluetooth.enable = mkDefault true;
       hardware.bluetooth.powerOnBoot = mkDefault true; # the adapter is on at boot (BlueZ AutoEnable)
-      services.blueman.enable = mkDefault true;
       services.upower.enable = true;
       services.power-profiles-daemon.enable = mkDefault true;
       services.udisks2.enable = true;

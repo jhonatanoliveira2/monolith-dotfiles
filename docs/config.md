@@ -78,6 +78,10 @@ For installation and rollback instructions, see the [installation guide](install
 `Super` menu → **Settings** (or `qs ipc call shell settings <page>`). Pages: System, Display, Hyprland, Bar, Audio,
 Microphone, Widgets, Notifications, Network, Bluetooth, Power (laptops only), Storage, Input and Update.
 
+- **Window size**: in window mode (Settings > System) the window opens at 72 % × 80 % of the focused monitor
+  (logical size), between 1000 × 660 and 1500 × 940 and never past the screen; the size is set when it opens, so
+  it does not jump while open. From 1200 px wide the sidebar gets wider and the pages more room. The overlay mode
+  is unchanged.
 - **Display** and **Hyprland** apply changes live through the Hyprland Lua API (`hyprctl eval`) and save them in
   `~/.config/hypr/generated/monitors.lua` and `~/.config/hypr/generated/settings.lua`. `hyprland.lua` loads both
   files last. Delete a file to go back to your own `modules/*.lua`. A monitor change reverts after 15 seconds
@@ -153,8 +157,24 @@ Microphone, Widgets, Notifications, Network, Bluetooth, Power (laptops only), St
 - **Recently played**: clicking a track sends it to the current player over MPRIS (`OpenUri`) and presses Play
   until it starts, so players that only load the page (YouTube Music) start playback too. Players without
   `OpenUri` fall back to the browser.
+- **Network** (also the network menu's *Settings* button) manages NetworkManager on its own, without
+  nm-applet: the current connection with its details (IP, gateway, DNS, MAC, signal, security, band and channel,
+  rate, BSSID, link speed, backend) and **Cancel** / **Reconnect** / **Disconnect**; the networks in range, with a
+  password field for a new secured one; the saved networks, each opening into auto-connect, priority (−/+),
+  **Show password** (read only on request and forgotten when hidden), **Change password**, **Connect** and
+  **Forget** (asks first). **Change password** keeps the profile (its auto-connect and priority), tries the new
+  password and puts the old one back when the network refuses it. Passwords reach NetworkManager over D-Bus or
+  nmcli's standard input, never on a command line. The bar's network menu keeps the essentials: Wi-Fi on / off,
+  the list and joining a network.
+- **Bluetooth** (also the Bluetooth menu's *Settings* button) replaces blueman: the adapter (name, **Scan**,
+  *Visible to other devices*, *Reconnect automatically*, which turns the `monolith-bt-reconnect` service on or
+  off), then the paired devices and the ones found by a scan. Each device opens into its address, type, state,
+  battery, paired / bonded and a *Trusted* switch, with **Pair** (and **Cancel** while pairing), **Connect**,
+  **Disconnect** and **Remove** (asks first). Pairing prompts (confirm a code, type a PIN) come from the shell's
+  own BlueZ agent. The bar's Bluetooth menu keeps the essentials: on / off, the devices, connect / disconnect.
 - **Bluetooth scan** keeps the request alive for 60 s: if BlueZ drops discovery right after it starts, the shell
-  asks again by itself, so one click on **Scan** is enough.
+  asks again by itself (every 0.5 s, up to 6 times), so one click on **Scan** is enough; when BlueZ still refuses,
+  the page says so. When BlueZ refuses *Visible to other devices*, the page says so too.
 
 ## Lock screen
 
@@ -162,19 +182,22 @@ Microphone, Widgets, Notifications, Network, Bluetooth, Power (laptops only), St
 `~/.config/hypr/scripts/lock.sh`, which starts the MONOLITH lock screen: `~/.config/quickshell/lock.qml`, a
 Quickshell process of its own (a crash or reload of the shell never unlocks the screen).
 
-- **Main monitor** (Settings > Display, else the focused one): the clock (the colon blinks), the date with the
-  ISO week, a greeting with the profile name (Settings > Profile > *Show on the lock screen*), notifications and
-  the weather, the password field; on the right weather, today's date, a gauge (the GPU while it is awake, else the
-  CPU), now playing (hidden when nothing plays) and the system card (CPU, memory, GPU temperature, disk, CPU of the
-  last minute); suspend, reboot and power off at the bottom right (reboot and power off ask for a second click).
-  **Other monitors**: the clock and the date.
-- **Look**: both themes share the same shapes: a large clock, round weather and gauge cards, rounded cards, a round
-  cover and a faint dot grid. The default theme blurs a screenshot taken just before locking (kept in
-  `$XDG_RUNTIME_DIR/monolith-lock`, deleted at unlock), with an even dot grid, the colour theme's colours and font and
-  continuous rings and bars; the Nothing theme is black with a dot grid and a halftone corner, and for privacy
-  nothing on the screen is captured (no screenshot is taken), with Doto numbers, rings and bars of LEDs and the cover
-  as LEDs (see [the Nothing theme](nothing-theme.md)). The clock uses Doto whenever that font is installed, and gets
-  smaller when it would reach the cards.
+- **Two layouts**, one per theme, over the same logic (`lock/LockContent.qml`: background, clock, password;
+  `lock/LockDefault.qml`, `lock/LockNothing.qml`: the look).
+  - **Default theme**: a centred stack on the main monitor (Settings > Display, else the focused one): a large
+    light clock, the date, the profile picture and greeting (Settings > Profile > *Show on the lock screen*) and the
+    password field; along the bottom, small translucent chips for notifications, the weather, the battery and now
+    playing (with play / pause); suspend, reboot and power off at the bottom right (reboot and power off ask for a
+    second click). The background is a screenshot taken just before locking (kept in
+    `$XDG_RUNTIME_DIR/monolith-lock`, deleted at unlock) that blurs and dims in as the lock appears, with an even
+    dot grid; the background stays translucent, never a solid colour.
+  - **Nothing theme**: the dashboard: a Doto clock, the date with the ISO week, the greeting, notifications and
+    weather, the password field of LEDs; on the right weather, today's date, a gauge (the GPU while it is awake, else
+    the CPU), now playing (hidden when nothing plays) and the system card (CPU, memory, GPU temperature, disk, CPU of
+    the last minute). The parts light up in steps when it opens. The background is the current wallpaper, blurred,
+    darkened and grey, with a dot grid and a halftone corner; for privacy nothing on the screen is captured
+    (`lock.sh` asks `awww` / `swww` which picture each monitor shows and passes only its path).
+  - **Other monitors**: the clock and the date. The clock gets smaller when it would reach the cards.
 - **Password**: PAM, through hyprlock's service (`/etc/pam.d/hyprlock`) when present, else `login`. Enter checks it,
   Esc clears the field; a wrong password turns the field red and shakes it; Caps Lock shows a notice; with several
   keyboard layouts the field shows the current one (click to switch).
@@ -189,6 +212,24 @@ Quickshell process of its own (a crash or reload of the shell never unlocks the 
 - **Testing safely**: keep a second TTY logged in (`Ctrl + Alt + F3`). If the screen ever stays locked without a
   usable prompt, run `hyprlock` there with `WAYLAND_DISPLAY` and `HYPRLAND_INSTANCE_SIGNATURE` of the session, or
   `hyprctl --instance 0 dispatch 'hl.dsp.exit()'` to end the session.
+
+## Authentication (polkit)
+
+Requests for an administrator password (`pkexec`, Storage cleanup, disks, printers...) are answered by the shell's
+own polkit agent (`quickshell/polkit/`, Quickshell's `Quickshell.Services.Polkit`); `lxqt-policykit` is no longer
+needed or started.
+
+- **Dialog**: centred on the focused monitor, above everything, holding the keyboard while it is up. It shows what
+  asks (the message and the action id from polkit), as whom (Tab switches when several users may answer), and the
+  prompt. Enter answers, Esc or **Cancel** cancels. A wrong password shakes the field (default) or flashes it red
+  (Nothing) and asks again; requests that arrive together are shown one after the other. Each theme has its own
+  skin (`SkinDefault.qml`, `SkinNothing.qml`) over the same logic (`AuthDialog.qml`).
+- **The password** goes straight to polkit's own helper (PAM runs there): the shell validates, stores and logs
+  nothing, never puts it on a command line, and empties the field as soon as it is sent, after a failure and when
+  the request ends. polkitd is not replaced or changed.
+- **Another agent**: if one already holds the session (for example a desktop's own), the shell's cannot register:
+  it shows a notice once and tries again later (15 s, then longer, up to 5 min). `MONOLITH_POLKIT=0` in the
+  shell's environment turns it off. Log lines: `[polkit]` in the Quickshell log.
 
 ## Screenshots and recording
 
@@ -308,7 +349,7 @@ with `bluetooth.service`), does it without the shell:
   discovery sees the device, and after a link loss (out of range). A device that is off is tried again at growing
   intervals (2 s, 5 s, 10 s … up to 2 min, 5 min after half an hour; keyboards, mice and gamepads, which reconnect
   to the computer by themselves, less often). Headphones wait until PipeWire is up. One connection at a time.
-- **What it leaves alone**: a device disconnected on this computer (menu, `bluetoothctl`, Blueman) stays
+- **What it leaves alone**: a device disconnected on this computer (menu, Settings, `bluetoothctl`) stays
   disconnected until it is connected again; one that hangs up by itself (turned off, switched to the phone) is not
   polled, and comes back at the next boot or resume, or when it reconnects by itself. Turning Bluetooth off or
   suspending does not forget anything. A device that is forgotten, unpaired or untrusted is dropped. Trust and

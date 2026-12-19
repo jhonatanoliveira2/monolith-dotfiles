@@ -12,7 +12,10 @@ import "../components"
 // Hover holds a toast, click runs its default action, right click dismisses it.
 PanelWindow {
     id: win
-    readonly property bool mine: Hyprland.focusedMonitor === null || screen === null || Hyprland.focusedMonitor.name === screen.name
+    // the monitor this window belongs to, given at creation (shell.qml): reading the window's own `screen` here was
+    // a binding loop, as showing / hiding the window notifies `screen` again
+    property string monitor: ""
+    readonly property bool mine: Hyprland.focusedMonitor === null || monitor === "" || Hyprland.focusedMonitor.name === monitor
     readonly property int total: Notifs.popups.length + Notifs.internal.length
 
     visible: mine && total > 0

@@ -122,7 +122,7 @@ plymouth() {
 }
 
 # pf2 font name as GRUB will see it ("<family> <style> <size>"), read from the file's NAME section
-pf2name() { tr -c '[:print:]' '\n' <"$1" | grep -m1 -E '^Monolith .* [0-9]+$' || die "no font name in $1"; }
+pf2name() { grep -m1 -E '^Monolith .* [0-9]+$' < <(tr -c '[:print:]' '\n' <"$1") || die "no font name in $1"; }
 
 grub() {
     local b=$1 out=$2 res=$3 lang=$4 regular=$5 bold=$6
