@@ -46,7 +46,7 @@ run_harness() {
     LOG="$h/log"
     env -i PATH="$PATH" HOME="${HOME_DIR:-$h/home}" XDG_RUNTIME_DIR="$h/run" LANG=C.UTF-8 QT_QPA_PLATFORM=offscreen \
         DBUS_SYSTEM_BUS_ADDRESS=unix:path=/nonexistent "$@" \
-        timeout 20 dbus-run-session -- "$QS" -p "$h/shell" >"$LOG" 2>&1
+        timeout "${RUN_TIMEOUT:-20}" dbus-run-session -- "$QS" -p "$h/shell" >"$LOG" 2>&1
     sed -i 's/\x1b\[[0-9;]*m//g' "$LOG"
 }
 result() { sed -n "s/^.*RESULT $1=//p" "$LOG" | tail -n 1; }
@@ -626,6 +626,68 @@ STUB_MENU=1 run_harness tray MONOLITH_TEST_TRAY="$TRAYDIR"
 trexpect theme "nothing" Nothing "the Nothing theme is on"
 tray_common Nothing
 else echo "  skip  tray menu: python3-gobject is needed"; fi
+
+echo "== media position: a player whose clock runs past the track (YouTube Music on pause, play and seek)"
+if python3 -c 'import gi; gi.require_version("Gio", "2.0")' 2>/dev/null; then
+    mexpect() { [[ $(result "$1") == ok ]] && ok "media position ($2): $3" || ko "media position ($2): $3 (got '$(result "$1")')"; }
+    # the runs are mostly waiting for the clocks, so they go at the same time, each in its own folder and session bus
+    mrun() {   # <scene> <seconds between the app's two clocks>
+        TMP="$TMP/media-$1-$2"; mkdir -p "$TMP"; new_home
+        RUN_TIMEOUT=40 run_harness media MONOLITH_TEST_MPRIS="$ROOT/tests/fake-mpris.py" MONOLITH_TEST_SCENE="$1" MONOLITH_TEST_BASE="$2"
+        cp "$LOG" "$TMP.log"
+    }
+    # 549: the position goes past the length; 40: wrong but possible (the second track of a session); 0: a sane player
+    MPIDS=()
+    for base in 549 40 0; do for scene in one two; do mrun "$scene" "$base" & MPIDS+=($!); done; done
+    for scene in late wrong; do mrun "$scene" 549 & MPIDS+=($!); done
+    mrun other 0 & MPIDS+=($!)
+    for base in 549 0; do for scene in skip stall; do mrun "$scene" "$base" & MPIDS+=($!); done; done
+    wait "${MPIDS[@]}"
+    for base in 549 40 0; do
+        LOG="$TMP/media-one-$base.log"
+        check "media position (+$base s): loads without QML errors" no_qml_errors
+        mexpect playing "+$base s" "right while it plays"
+        mexpect exactPlaying "+$base s" "to the second, though the app only gives whole ones"
+        mexpect exactTick "+$base s" "the second changes with the app's, not up to a second later"
+        mexpect paused "+$base s" "pausing keeps the position"
+        mexpect exactPaused "+$base s" "pausing does not lose the fraction of a second"
+        mexpect exactResumed "+$base s" "playing again does not lose it either"
+        mexpect seekPaused "+$base s" "a seek from the shell while paused"
+        mexpect resumed "+$base s" "playing again goes on from there"
+        mexpect resumedLater "+$base s" "and stays right"
+        mexpect seekPlaying "+$base s" "a seek from the shell while playing"
+        mexpect appSeek "+$base s" "a seek made in the app"
+        mexpect nextTrack "+$base s" "the next track starts at 0"
+        LOG="$TMP/media-two-$base.log"
+        mexpect music "+$base s" "right while it plays, with another player open"
+        mexpect otherPlaying "+$base s" "another player takes over"
+        mexpect otherSeek "+$base s" "a seek in a well-behaved player is believed"
+        mexpect otherPaused "+$base s" "a well-behaved player pauses"
+        mexpect back "+$base s" "back to the paused music"
+        mexpect backPlays "+$base s" "play, pause and play at once: right to the second"
+    done
+    for base in 549 0; do
+        LOG="$TMP/media-skip-$base.log"
+        mexpect skipFast "+$base s" "a skip the app tells late: right about a second after it does"
+        mexpect skipLate "+$base s" "and it stays right"
+        mexpect skipWaits "+$base s" "a skip to a track that is still loading waits at 0:00"
+        mexpect skipLoaded "+$base s" "and follows the sound once it starts"
+        mexpect skipTitle "+$base s" "three skips in a row: the last track"
+        mexpect skipMany "+$base s" "three skips in a row: its time"
+        LOG="$TMP/media-stall-$base.log"
+        mexpect stall "+$base s" "the sound stops to load in the middle: the time is put right"
+        mexpect repeat "+$base s" "a track on repeat starts over, though no signal tells it"
+    done
+    LOG="$TMP/media-wrong-549.log"
+    mexpect wrong "wrong length" "a position that cannot be measured is tried less and less often"
+    LOG="$TMP/media-other-0.log"
+    mexpect otherPast "another player" "past the end: the length is the limit"
+    mexpect otherFree "another player" "right again: no longer checked"
+    mexpect otherAfter "another player" "right again: its own clock"
+    LOG="$TMP/media-late-549.log"
+    mexpect latePaused "shell started on a paused track" "never past the length"
+    mexpect lateHealed "shell started on a paused track" "right soon after it plays"
+else echo "  skip  media position: python3-gobject is needed"; fi
 
 echo "== network / Bluetooth management (Settings pages, nmcli parsers, device types) and the polkit dialog's skins"
 new_home

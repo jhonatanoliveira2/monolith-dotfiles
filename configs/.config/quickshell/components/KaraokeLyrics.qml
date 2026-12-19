@@ -29,7 +29,7 @@ Item {
     Component.onDestruction: { Media.consumers--; Lyrics.consumers-- }
 
     property real pos: 0
-    function read() { const p = Media.player; return p ? (p.positionSupported ? p.position : Media.position) : 0 }
+    function read() { return Media.livePosition() }
     function tick() {
         const p = read(), jump = Math.abs(p - pos) > 1.5
         pos = p
@@ -54,7 +54,7 @@ Item {
         function onPlaybackStateChanged() { kl.tick() }
         function onPostTrackChanged() { kl.tick() }
     }
-    Connections { target: Media; function onPlayingChanged() { kl.tick() } function onPlayerChanged() { kl.tick() } }
+    Connections { target: Media; function onPlayingChanged() { kl.tick() } function onPlayerChanged() { kl.tick() } function onDriftChanged() { kl.tick() } }
     // the line is looked up in the lines on screen (during a track swap they are still the old ones)
     readonly property int line: Lyrics.timed ? Lyrics.indexAt(pos, shown) : -1
 
