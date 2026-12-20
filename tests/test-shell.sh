@@ -760,26 +760,26 @@ echo "== text from outside, Bluetooth prompts, event streams (tests/qml/safety.q
 new_home
 run_harness safety MONOLITH_BT_AGENT=0
 check "safety: loads without QML errors" no_qml_errors
-sexpect() { [[ $(result "$1") == "$2" ]] && ok "safety: $3" || ko "safety: $3 (got '$(result "$1")', want '$2')"; }
-sexpect txt true "Txt shows text as it is (a title with <img src=http...> is not markup and fetches nothing)"
-sexpect barTxt true "BarTxt as well"
-sexpect body '<b>Hi</b> you<br>1 &lt; 2 &amp; <i>it</i> s <u>u</u>' "a notification's body keeps b, i, u, br and links, loses pictures and the rest"
-sexpect links '<a href="https://a.b/c?d=1&amp;e">web</a> file</a> <a href="http://q">q</a>' "only http(s) links stay links"
-sexpect tricks '&lt;im<b>g src="http://t/x">|&lt;<b>img src="http://t/x">||&lt;a href="https://x" onclick="">z</a>|&lt;img src="http://t/x"' "nested or unfinished tags cannot rebuild a picture"
-sexpect empty '["",""]' "no body: no text"
-sexpect openable "true,true,true,false,false,false,false,false,false" "a click on a notification's link opens web pages only"
-sexpect btAuthorize "authorize/" "an incoming pairing is asked for even while this computer pairs another device, and names no device"
-sexpect btConfirmOurs "confirm/My headset" "the code of the pairing started here names its device"
-sexpect btConfirmOther "confirm/" "a code that comes while only connecting does not borrow that device's name"
-sexpect btAuthorizePaired "authorize/" "an incoming pairing is asked for while connecting a paired device"
-sexpect btService "true,true,false,false,false" "a service is allowed by itself only when the device connected here is the only one that could ask"
-sexpect btSpoof none "a device's name cannot raise a prompt"
-sexpect btSpoofCancel display "... nor cancel one"
-sexpect esRetried true "an event command that dies is started again"
-sexpect esBack true "... and stays up once it works"
-sexpect esStopped true "... and stops when no longer wanted"
-sexpect esLongStopped true "a command that never died stops as well"
-sexpect esWantedAgain true "wanted again: it runs again"
+safe_expect() { [[ $(result "$1") == "$2" ]] && ok "safety: $3" || ko "safety: $3 (got '$(result "$1")', want '$2')"; }
+safe_expect txt true "Txt shows text as it is (a title with <img src=http...> is not markup and fetches nothing)"
+safe_expect barTxt true "BarTxt as well"
+safe_expect body '<b>Hi</b> you<br>1 &lt; 2 &amp; <i>it</i> s <u>u</u>' "a notification's body keeps b, i, u, br and links, loses pictures and the rest"
+safe_expect links '<a href="https://a.b/c?d=1&amp;e">web</a> file</a> <a href="http://q">q</a>' "only http(s) links stay links"
+safe_expect tricks '&lt;im<b>g src="http://t/x">|&lt;<b>img src="http://t/x">||&lt;a href="https://x" onclick="">z</a>|&lt;img src="http://t/x"' "nested or unfinished tags cannot rebuild a picture"
+safe_expect empty '["",""]' "no body: no text"
+safe_expect openable "true,true,true,false,false,false,false,false,false" "a click on a notification's link opens web pages only"
+safe_expect btAuthorize "authorize/" "an incoming pairing is asked for even while this computer pairs another device, and names no device"
+safe_expect btConfirmOurs "confirm/My headset" "the code of the pairing started here names its device"
+safe_expect btConfirmOther "confirm/" "a code that comes while only connecting does not borrow that device's name"
+safe_expect btAuthorizePaired "authorize/" "an incoming pairing is asked for while connecting a paired device"
+safe_expect btService "true,true,false,false,false" "a service is allowed by itself only when the device connected here is the only one that could ask"
+safe_expect btSpoof none "a device's name cannot raise a prompt"
+safe_expect btSpoofCancel display "... nor cancel one"
+safe_expect esRetried true "an event command that dies is started again"
+safe_expect esBack true "... and stays up once it works"
+safe_expect esStopped true "... and stops when no longer wanted"
+safe_expect esLongStopped true "a command that never died stops as well"
+safe_expect esWantedAgain true "wanted again: it runs again"
 # every text element says how it reads its text: without textFormat, Qt guesses, and a title can be HTML
 raw=$(python3 - "$SHELL_DIR" "$ROOT/greeter" <<'PY'
 import pathlib, re, sys
