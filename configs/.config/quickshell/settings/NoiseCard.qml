@@ -220,7 +220,7 @@ Rectangle {
                                     Btn {
                                         visible: !row.present && row.from !== ""
                                         compact: true; icon: Theme.g(0xf019)
-                                        text: row.from === "build" ? root.tr(["Compilar", "Build"]) : row.from === "download" ? root.tr(["Baixar", "Download"])
+                                        text: row.from === "build" ? root.tr(["Compilar", "Build"])
                                             : row.from === "nix" ? root.tr(["Como instalar (NixOS)", "How to install (NixOS)"])
                                             : root.tr(["Instalar", "Install"]) + (row.from === "aur" ? " (AUR, " + MicFx.aurHelper + ")" : "")
                                         onActivated: MicFx.install(row.e.id)

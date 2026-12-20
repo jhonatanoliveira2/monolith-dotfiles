@@ -32,6 +32,7 @@ xdg-desktop-portal-gtk      # xdg-desktop-portal/hyprland-portals.conf: the file
 zenity                      # Settings > Profile > Choose (opens the portal's file chooser)
 qt6ct                       # environment.lua: QT_QPA_PLATFORMTHEME=qt6ct
 git
+openssh                     # ssh-keygen: checks the signature of updates (Settings > Update, install.sh)
 base-devel                         
 # --- shell, launcher ---
 upower                      # Quickshell battery module (UPower)

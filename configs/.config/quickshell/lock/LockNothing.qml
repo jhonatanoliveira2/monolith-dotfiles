@@ -61,6 +61,7 @@ Item {
             x: skin.primary ? (skin.dot ? -10 : -14) : (parent.width - width) / 2
             height: Math.round((skin.dot ? 230 : 250) * skin.clockSize / skin.clockBase)
             component Digits: Text {
+                textFormat: Text.PlainText
                 color: Theme.white
                 font.family: skin.dot ? skin.dotFamily : Theme.font
                 font.pixelSize: skin.clockSize
@@ -90,6 +91,7 @@ Item {
             visible: skin.primary
             opacity: skin.lit(2, 8)
             Text {
+                textFormat: Text.PlainText
                 // "Good morning," + the name, or "Good morning." when the profile is not to be shown on the lock
                 text: Settings.profileOnLock ? Dash.greeting(skin.now.getHours(), skin.lang)
                     : Dash.greeting(skin.now.getHours(), skin.lang).replace(/,$/, ".")
@@ -98,6 +100,7 @@ Item {
                 font.weight: Font.Light
             }
             Text {
+                textFormat: Text.PlainText
                 visible: Settings.profileOnLock
                 text: Profile.name + "."
                 color: Theme.grayMid
@@ -114,13 +117,13 @@ Item {
             Row {
                 visible: skin.frame.notifications.known
                 spacing: 9
-                Text { text: Settings.dnd ? Theme.glyph.bellOff : Theme.glyph.bell; color: Theme.grayLight; font.family: "JetBrainsMono Nerd Font"; font.pixelSize: 13; anchors.verticalCenter: parent.verticalCenter }
+                Text { textFormat: Text.PlainText; text: Settings.dnd ? Theme.glyph.bellOff : Theme.glyph.bell; color: Theme.grayLight; font.family: "JetBrainsMono Nerd Font"; font.pixelSize: 13; anchors.verticalCenter: parent.verticalCenter }
                 Caption { text: Dash.notifText(skin.frame.notifications.count, skin.lang); color: Theme.grayLight; anchors.verticalCenter: parent.verticalCenter }
             }
             Row {
                 visible: weather.has
                 spacing: 9
-                Text { text: Weather.glyph; color: Theme.grayLight; font.family: "JetBrainsMono Nerd Font"; font.pixelSize: 14; anchors.verticalCenter: parent.verticalCenter }
+                Text { textFormat: Text.PlainText; text: Weather.glyph; color: Theme.grayLight; font.family: "JetBrainsMono Nerd Font"; font.pixelSize: 14; anchors.verticalCenter: parent.verticalCenter }
                 Caption { text: Weather.temp + "° " + Weather.desc; color: Theme.grayLight; anchors.verticalCenter: parent.verticalCenter }
             }
         }
@@ -154,7 +157,7 @@ Item {
         opacity: skin.lit(8, 8)
         anchors { right: parent.right; bottom: parent.bottom; rightMargin: 96; bottomMargin: 54 }
         spacing: 14
-        PowerButton { icon: Theme.glyph.sleep; label: skin.en ? "Sleep" : "Suspender"; onActivated: Quickshell.execDetached(["systemctl", "suspend"]) }
+        PowerButton { icon: Theme.glyph.sleep; label: skin.en ? "Sleep" : "Suspender"; onActivated: Quickshell.execDetached(Config.sleepCommand.concat(["suspend"])) }
         PowerButton { icon: Theme.glyph.reboot; label: skin.en ? "Restart" : "Reiniciar"; confirm: true; onActivated: Quickshell.execDetached(["systemctl", "reboot"]) }
         PowerButton { icon: Theme.glyph.power; label: skin.en ? "Power off" : "Desligar"; confirm: true; onActivated: Quickshell.execDetached(["systemctl", "poweroff"]) }
     }

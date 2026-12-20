@@ -25,6 +25,7 @@ Item {
         anchors.fill: parent
         color: Theme.tint(0.06)
         Text {
+            textFormat: Text.PlainText
             anchors.centerIn: parent
             visible: !root.hasArt
             text: root.fallback

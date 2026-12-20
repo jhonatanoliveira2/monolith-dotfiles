@@ -88,15 +88,6 @@ Singleton {
             ]
         },
         {
-            id: "altdenoiser", name: "Alt-Denoiser", kind: "ai", type: "lv2", uri: "https://github.com/Altinus/Alt-Denoiser", bundle: "Alt Denoiser.lv2",
-            inp: "audio_in_1", out: "audio_out_1", format: "LV2 (JUCE)", license: "GPL-3.0",
-            tech: ["DeepFilterNet 3 embutido num plugin JUCE, com reamostragem própria", "DeepFilterNet 3 inside a JUCE plugin, with its own resampling"],
-            desc: ["Menos CPU que o DeepFilterNet nativo, mas a voz sai ~7 dB mais baixa. Download de ~125 MB; sem ajustes pelo PipeWire.",
-                   "Less CPU than native DeepFilterNet, but the voice comes out ~7 dB quieter. ~125 MB download; no settings through PipeWire."],
-            cpu: 8, latency: 70, pkg: { download: "github.com/Altinus/Alt-Denoiser" },
-            params: []
-        },
-        {
             id: "webrtc", name: "WebRTC Audio Processing", kind: "dsp", type: "webrtc",
             format: "PipeWire echo-cancel", license: "BSD-3-Clause",
             tech: ["Supressão espectral do WebRTC, com cancelamento de eco", "WebRTC spectral suppression, with echo cancellation"],
@@ -182,7 +173,6 @@ Singleton {
         const e = engineInfo(id)
         if (!e) return ""
         if (e.pkg.build) return canBuild || pm === "pacman" ? "build" : ""
-        if (e.pkg.download) return "download"
         if (pm === "pacman") return e.pkg.arch ? "repo" : e.pkg.aur ? (aurHelper !== "" ? "aur" : "") : ""
         if (pm === "nix") return e.pkg.nix ? "nix" : ""
         return ""

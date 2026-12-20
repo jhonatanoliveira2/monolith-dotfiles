@@ -90,6 +90,7 @@ Scope {
                         Row {
                             spacing: 14
                             Text {
+                                textFormat: Text.PlainText
                                 anchors.verticalCenter: parent.verticalCenter
                                 text: Theme.glyph.distro
                                 color: Theme.accent
@@ -120,6 +121,7 @@ Scope {
                                     width: (grid.width - grid.columnSpacing * (grid.columns - 1)) / grid.columns
                                     implicitHeight: Math.max(info.implicitHeight, 24)
                                     Text {
+                                        textFormat: Text.PlainText
                                         id: icon
                                         width: 26
                                         text: Theme.g(modelData.g)

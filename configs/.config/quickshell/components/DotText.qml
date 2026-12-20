@@ -5,6 +5,7 @@ import "../core"
 // theme (or the font) it is the shell's usual text. Doto is a variable font: its dots follow the LED shape of
 // Settings > Themes > Nothing (ROND axis: square = 0, circle / rounded = 100), like every other LED.
 Text {
+    textFormat: Text.PlainText
     color: Theme.white
     font.family: Theme.fontDot
     font.pixelSize: 28

@@ -33,6 +33,7 @@ MenuWindow {
         Behavior on color { ColorAnimation { duration: Theme.dur(100) } }
         Behavior on border.color { ColorAnimation { duration: Theme.dur(100) } }
         Text {
+            textFormat: Text.PlainText
             anchors.centerIn: parent
             text: b.armed ? "?" : b.act ? b.act.icon : ""
             color: b.armed || ma.containsMouse ? Theme.white : Theme.grayLight
@@ -79,6 +80,7 @@ MenuWindow {
                 readonly property var off: mass[Distro.glyph] || [0, 0]
                 TextMetrics { id: ink; font: logo.font; text: logo.text }
                 Text {
+                    textFormat: Text.PlainText
                     id: logo
                     text: Theme.glyph.distro
                     color: Theme.white

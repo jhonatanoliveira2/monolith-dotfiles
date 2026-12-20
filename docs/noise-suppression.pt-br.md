@@ -18,7 +18,6 @@ mesmo enquanto outro está em uso. O equalizador de 5 faixas roda depois do moto
 | **DeepFilterNet 3** | rede neural, ERB + deep filtering | LADSPA | `deepfilternet-ladspa` (oficial) | `micNoise.deepfilternet` | 18 % | 20 ms | MIT / Apache-2.0 |
 | **DeepFilterNet Plus** | fork do DeepFilterNet 3 com processamento em tempo real sem bloqueio | LADSPA | `deepfilternet-plus-bin` (AUR) | — | 18 % | 30 ms | MIT / Apache-2.0 |
 | **DPDFNet (HushMic)** | rede dual-path da linha DeepFilterNet (Ceva), ONNX Runtime | LADSPA | `hushmic-bin` (AUR) | — ³ | 14 % (modelo Leve: 6,7 %) | 90 ms | MIT / Apache-2.0, modelos Apache-2.0 |
-| **Alt-Denoiser** | DeepFilterNet 3 num plugin JUCE | LV2 | download da release oficial (~125 MB) para `~/.lv2` | o mesmo download | 8 % | 70 ms | GPL-3.0 |
 | **WebRTC Audio Processing** | supressão espectral do WebRTC + cancelamento de eco | `echo-cancel` do PipeWire | vem com o PipeWire (`pipewire-audio`) | vem com o PipeWire | 1,8 % | 30 ms | BSD-3-Clause |
 | **SpeexDSP** | pré-processador do Speex: subtração espectral, AGC, dereverberação | LADSPA (`configs/.config/quickshell/scripts/micnoise/speex_ladspa.c`) | compilado quando pedido em `~/.local/lib/ladspa` (`speexdsp`, `gcc`) | `micNoise.speex` | 0,5 % | 20 ms | MIT (plugin), BSD-3-Clause (SpeexDSP) |
 | **Noise Repellent** | redução espectral adaptativa (libspecbleach) | LV2 | `noise-repellent` (oficial) ⁴ | — ⁴ | não medido | não medido | LGPL-3.0 |
@@ -38,7 +37,6 @@ microfone continua funcionando. O nixpkgs tem uma reescrita posterior cujos ajus
 | RNNoise | limiar de voz (VAD), tempo de espera, início retroativo, som original (mistura) |
 | DeepFilterNet 3 / Plus | redução máxima, os três limiares de processamento, buffer mínimo, pós-filtro |
 | DPDFNet | modelo Qualidade ou Leve (reinicia a cadeia), redução máxima |
-| Alt-Denoiser | nenhum: o único ajuste é um parâmetro LV2, que o filter-chain do PipeWire não define (a redução fica no máximo) |
 | WebRTC | filtro passa-altas, ganho automático (os dois reiniciam a cadeia) |
 | SpeexDSP | redução (dB), redução do eco da sala, ganho automático e o nível dele |
 | Noise Repellent | redução, força, suavização, branqueamento |
@@ -55,7 +53,6 @@ fundo). Cada ruído toca sozinho por 3 s e depois sob a fala por 6 s; no fim, 6 
 | DeepFilterNet 3 | 20 dB | +5,6 dB | 39 dB | **+8,6 dB** | 2,6 dB | **19,8 dB** | −0,7 dB |
 | DeepFilterNet Plus | 21 dB | +6,9 dB | 42 dB | +4,8 dB | 3,4 dB | 17,4 dB | −1,0 dB |
 | DPDFNet (Qualidade) | **silêncio** | **+7,6 dB** | 45 dB | −5,5 dB | 4,2 dB | 7,0 dB | −1,9 dB |
-| Alt-Denoiser | 22 dB | +5,2 dB | 45 dB | +1,1 dB | **10,6 dB** | 19,3 dB | −6,8 dB |
 | WebRTC | 21 dB | +0,1 dB | 3,3 dB | −9,8 dB | 5,6 dB | 3,2 dB | −2,4 dB |
 | SpeexDSP | 4,2 dB | +2,2 dB | 0,3 dB | −1,1 dB | 1,9 dB | 15,5 dB | −1,2 dB |
 
@@ -108,10 +105,10 @@ mic ─► [ echo-cancel (WebRTC) ] ─► filter-chain: [ motor (LADSPA / LV2) 
 
 ## Instalar e remover
 
-Cada linha tem **Instalar** / **Baixar** / **Compilar** e **Remover**. Eles abrem um terminal com o
+Cada linha tem **Instalar** / **Compilar** e **Remover**. Eles abrem um terminal com o
 `configs/.config/quickshell/scripts/micnoise/micnoise.sh`, onde o `sudo` ou o ajudante do AUR pedem confirmação; a página percebe a mudança
 sozinha. Os repositórios oficiais vêm primeiro. Pacotes do AUR precisam do `yay` ou do `paru`. O DeepFilterNet 3
-e o DeepFilterNet Plus instalam o mesmo arquivo, então instalar um remove o outro. SpeexDSP e Alt-Denoiser vão
+e o DeepFilterNet Plus instalam o mesmo arquivo, então instalar um remove o outro. O SpeexDSP vai
 para a sua pasta pessoal, sem root. O WebRTC faz parte do PipeWire e não é removido por aqui.
 
 ```sh
@@ -132,7 +129,7 @@ De um script ou atalho:
 
 ```sh
 qs ipc call micnoise toggle
-qs ipc call micnoise engine deepfilter     # rnnoise deepfilter deepfilterplus dpdfnet altdenoiser webrtc speex noiserepellent
+qs ipc call micnoise engine deepfilter     # rnnoise deepfilter deepfilterplus dpdfnet webrtc speex noiserepellent
 qs ipc call micnoise param rnnoise vad 60  # um ajuste (chaves: `params` do services/MicFx.qml)
 qs ipc call micnoise status                # motor, ligado/desligado, rodando, cadeia ativa, motores instalados
 ```

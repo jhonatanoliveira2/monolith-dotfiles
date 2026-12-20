@@ -23,6 +23,7 @@ O instalador não executa `pacman -Sy`. Se um pacote não for encontrado, atuali
 | `quickshell`, `upower` | Barra, menus e informações de bateria do shell gráfico |
 | `qt6ct`, `dconf`, `materia-gtk-theme` | Preferências visuais (a janela de autenticação do polkit é do próprio shell) |
 | `git`, `base-devel` | Dependências usadas no setup e compilação de pacotes quando necessário |
+| `openssh` | `ssh-keygen`, que confere a assinatura das atualizações |
 | `rofi` | Lançador e menu de wallpapers; precisa de suporte a Wayland |
 | `ghostty`, `fish`, `starship`, `atuin` | Terminal e ambiente de shell |
 | `nautilus` | Gerenciador de arquivos associado a atalho |

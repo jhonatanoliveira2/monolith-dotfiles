@@ -99,7 +99,7 @@ run() {   # run <id>: plays the clip through the chain, records Monolith Mic, pr
 echo "== engines (cpu: % of one core for the chain's process; reduction: dB less noise; si_sdr_gain: dB, higher is better)"
 base_ms=""
 run baseline
-for id in ${ENGINES:-rnnoise deepfilter deepfilterplus dpdfnet altdenoiser webrtc speex noiserepellent}; do run "$id"; done
+for id in ${ENGINES:-rnnoise deepfilter deepfilterplus dpdfnet webrtc speex noiserepellent}; do run "$id"; done
 
 # the bench must leave the defaults as it found them
 [ "$(pactl get-default-source 2>/dev/null)" = "$src_before" ] || { echo "default source changed; restoring $src_before"; pactl set-default-source "$src_before"; }

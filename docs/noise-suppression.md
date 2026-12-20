@@ -20,7 +20,6 @@ engine.
 | **DeepFilterNet 3** | neural network, ERB + deep filtering | LADSPA | `deepfilternet-ladspa` (official) | `micNoise.deepfilternet` | 18 % | 20 ms | MIT / Apache-2.0 |
 | **DeepFilterNet Plus** | DeepFilterNet 3 fork with non-blocking real-time processing | LADSPA | `deepfilternet-plus-bin` (AUR) | — | 18 % | 30 ms | MIT / Apache-2.0 |
 | **DPDFNet (HushMic)** | dual-path network of the DeepFilterNet line (Ceva), ONNX Runtime | LADSPA | `hushmic-bin` (AUR) | — ³ | 14 % (Light model: 6.7 %) | 90 ms | MIT / Apache-2.0, models Apache-2.0 |
-| **Alt-Denoiser** | DeepFilterNet 3 in a JUCE plugin | LV2 | download of the official release (~125 MB) to `~/.lv2` | the same download | 8 % | 70 ms | GPL-3.0 |
 | **WebRTC Audio Processing** | WebRTC spectral suppression + echo cancellation | PipeWire `echo-cancel` | comes with PipeWire (`pipewire-audio`) | comes with PipeWire | 1.8 % | 30 ms | BSD-3-Clause |
 | **SpeexDSP** | Speex preprocessor: spectral subtraction, AGC, dereverberation | LADSPA (`configs/.config/quickshell/scripts/micnoise/speex_ladspa.c`) | compiled on request into `~/.local/lib/ladspa` (`speexdsp`, `gcc`) | `micNoise.speex` | 0.5 % | 20 ms | MIT (plugin), BSD-3-Clause (SpeexDSP) |
 | **Noise Repellent** | adaptive spectral reduction (libspecbleach) | LV2 | `noise-repellent` (official) ⁴ | — ⁴ | not measured | not measured | LGPL-3.0 |
@@ -40,7 +39,6 @@ the microphone keeps working. nixpkgs ships a later rewrite whose settings PipeW
 | RNNoise | voice threshold (VAD), grace period, retroactive grace, dry mix (some of the original sound) |
 | DeepFilterNet 3 / Plus | max reduction, the three processing thresholds, minimum buffer, post filter |
 | DPDFNet | model: Quality or Light (restarts the chain), max reduction |
-| Alt-Denoiser | none: its only setting is an LV2 parameter, which PipeWire's filter-chain cannot set (reduction stays at full) |
 | WebRTC | high-pass filter, automatic gain (both restart the chain) |
 | SpeexDSP | reduction (dB), room reverb reduction, automatic gain and its target level |
 | Noise Repellent | reduction, strength, smoothing, whitening |
@@ -57,7 +55,6 @@ noise plays alone for 3 s, then under speech for 6 s, then clean speech plays fo
 | DeepFilterNet 3 | 20 dB | +5.6 dB | 39 dB | **+8.6 dB** | 2.6 dB | **19.8 dB** | −0.7 dB |
 | DeepFilterNet Plus | 21 dB | +6.9 dB | 42 dB | +4.8 dB | 3.4 dB | 17.4 dB | −1.0 dB |
 | DPDFNet (Quality) | **silence** | **+7.6 dB** | 45 dB | −5.5 dB | 4.2 dB | 7.0 dB | −1.9 dB |
-| Alt-Denoiser | 22 dB | +5.2 dB | 45 dB | +1.1 dB | **10.6 dB** | 19.3 dB | −6.8 dB |
 | WebRTC | 21 dB | +0.1 dB | 3.3 dB | −9.8 dB | 5.6 dB | 3.2 dB | −2.4 dB |
 | SpeexDSP | 4.2 dB | +2.2 dB | 0.3 dB | −1.1 dB | 1.9 dB | 15.5 dB | −1.2 dB |
 
@@ -105,11 +102,11 @@ mic ─► [ echo-cancel (WebRTC) ] ─► filter-chain: [ engine (LADSPA / LV2)
 
 ## Installing and removing
 
-Each row has **Install** / **Download** / **Build** and **Remove**. They open a terminal running
+Each row has **Install** / **Build** and **Remove**. They open a terminal running
 `configs/.config/quickshell/scripts/micnoise/micnoise.sh`, where `sudo` or the AUR helper asks for confirmation; the page notices the change
 by itself. Official repositories come first. AUR packages need `yay` or `paru`. DeepFilterNet 3 and DeepFilterNet
-Plus ship the same file, so installing one removes the other. SpeexDSP and Alt-Denoiser go to your home folder
-and need no root. WebRTC is part of PipeWire and is not removed from here.
+Plus ship the same file, so installing one removes the other. SpeexDSP goes to your home folder
+and needs no root. WebRTC is part of PipeWire and is not removed from here.
 
 ```sh
 ~/.config/quickshell/scripts/micnoise/micnoise.sh detect          # what is installed, and what does not load
@@ -129,7 +126,7 @@ From a script or a key binding:
 
 ```sh
 qs ipc call micnoise toggle
-qs ipc call micnoise engine deepfilter     # rnnoise deepfilter deepfilterplus dpdfnet altdenoiser webrtc speex noiserepellent
+qs ipc call micnoise engine deepfilter     # rnnoise deepfilter deepfilterplus dpdfnet webrtc speex noiserepellent
 qs ipc call micnoise param rnnoise vad 60  # one setting (keys: `params` of services/MicFx.qml)
 qs ipc call micnoise status                # engine, on/off, running, chain active, installed engines
 ```

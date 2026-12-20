@@ -18,6 +18,7 @@ Item {
         border.width: 1
         border.color: Theme.line
         Text {
+            textFormat: Text.PlainText
             anchors.centerIn: parent
             text: root.initial
             color: Theme.white

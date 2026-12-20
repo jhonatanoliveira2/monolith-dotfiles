@@ -86,7 +86,7 @@ ShellRoot {
             r("kindsRegion", [kindOf(Capture.pickArgs(rr, false, "", "")), kindOf(Capture.pickArgs(rr, true, "", ""))].join(","))
             Capture.mode = m0
             r("recording", Capture.recording); r("recFile", Capture.recFile); r("recSince", Capture.recSince)
-            if (Quickshell.env("MONOLITH_TEST_STOP") === "1" && Capture.recording) Capture.stopRecording()
+            if (Quickshell.env("MONOLITH_TEST_STOP") === "always" || (Quickshell.env("MONOLITH_TEST_STOP") === "1" && Capture.recording)) Capture.stopRecording()
             r("cardKind", Capture.cardKind); r("cardShown", Capture.cardShown); r("cardPath", Capture.cardPath)
             quitSoon.start()
         }

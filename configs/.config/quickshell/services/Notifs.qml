@@ -52,6 +52,25 @@ Singleton {
         schedule()
     }
 
+    // A notification's body comes from any program (and through it from any web page or message) and is drawn as
+    // styled text: only b, i, u, br and web links stay. Pictures are dropped (Qt would fetch them, which tells a
+    // server that the message was seen) and so is any other tag; a "<" that starts none of these is shown as it is.
+    function safeBody(body) {
+        return String(body || "").replace(/<\/?[a-zA-Z][^<>]*>|</g, tag => {
+            if (tag === "<") return "&lt;"
+            let m
+            if ((m = tag.match(/^<(\/?)(b|i|u|br|a)\b[^<>]*>$/i))) {
+                const name = m[2].toLowerCase()
+                if (name !== "a" || m[1]) return "<" + m[1] + name + ">"
+                const href = tag.match(/\shref\s*=\s*(?:"([^"]*)"|'([^']*)')/i), link = href ? href[1] || href[2] || "" : ""
+                return webLink(link) && link.indexOf('"') < 0 ? '<a href="' + link + '">' : ""
+            }
+            return ""
+        })
+    }
+    function webLink(link) { return /^https?:\/\/[^\s\/]/i.test(link) }
+    function openLink(link) { if (webLink(link)) Qt.openUrlExternally(link) }
+
     function toast(title, body, image) {
         const id = "i" + Date.now()
         internal = internal.concat([{ id: id, title: title, body: body, image: image || "" }])

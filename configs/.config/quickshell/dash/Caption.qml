@@ -4,6 +4,7 @@ import "../core"
 // Small label of the dashboard cards: Space Mono in capitals, widely spaced, in the Nothing theme; the shell's
 // usual small text otherwise.
 Text {
+    textFormat: Text.PlainText
     color: Theme.grayMid
     font.family: Theme.font
     font.pixelSize: 11

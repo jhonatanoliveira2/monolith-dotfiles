@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Settings > Update. key=value lines; never hides a failure (error=… with the real message).
-#   update-check.sh <clone> [fallback-url] [fallback-branch]
+#   update-check.sh <clone> [fallback-url] [fallback-branch] [allowed_signers file]
 # Without a clone (e.g. NixOS, where the flake pins a revision), only the API part runs, for fallback-url / branch.
 # Uses the clone's own remote URL and branch (upstream if configured, otherwise origin/<current branch>),
 # and asks the GitHub API about the same repository / branch to report connectivity and rate limits.
@@ -8,7 +8,9 @@
 #   target=<full revision of the upstream at this check>   the update fast-forwards to exactly this revision
 #   change=<hash> <date> <subject>                          one line per new commit (at most 30; more=<n> for the rest)
 #   installer=<n>                                           files under scripts/ that change (the code the update runs)
+#   signature=good | unsigned | untrusted | error | off     the target, checked with the installed keys (verify-commit.sh)
 export LC_ALL=C GIT_TERMINAL_PROMPT=0
+here=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
 dir=$1 fallback=$2 fallbackBranch=${3:-main}
 if [ -d "$dir/.git" ]; then
     url=$(git -C "$dir" remote get-url origin 2>&1) || { echo "error=git remote: $url"; url=""; }
@@ -26,6 +28,7 @@ if [ -d "$dir/.git" ]; then
             echo "remote=$(git -C "$dir" log -1 --format='%h %cs %s' "$upstream" 2>/dev/null)"
             if target=$(git -C "$dir" rev-parse --verify -q "$upstream^{commit}"); then
                 echo "target=$target"
+                bash "$here/verify-commit.sh" "$dir" "$target" ${4:+"$4"}
                 n=$(git -C "$dir" rev-list --count "HEAD..$target" 2>/dev/null || echo 0)
                 git -C "$dir" log --no-merges --format='change=%h %cs %s' -n 30 "HEAD..$target" 2>/dev/null
                 (( n > 30 )) && echo "more=$(( n - 30 ))"

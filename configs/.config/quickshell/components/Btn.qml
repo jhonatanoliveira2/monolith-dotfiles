@@ -22,6 +22,7 @@ Rectangle {
     Behavior on border.color { ColorAnimation { duration: Theme.dur(100) } }
 
     Text {
+        textFormat: Text.PlainText
         id: label
         anchors.centerIn: parent
         text: (root.icon ? root.icon + "  " : "") + (root.armed ? "?" : root.text)

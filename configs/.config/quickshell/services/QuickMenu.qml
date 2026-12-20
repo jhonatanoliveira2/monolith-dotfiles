@@ -50,7 +50,7 @@ Singleton {
     readonly property var sessionCatalog: [
         { id: "lock", icon: Theme.glyph.lock, run: () => { Popups.close(); Sys.lock() } },
         { id: "suspend", icon: Theme.glyph.sleep, run: () => { Popups.close(); Sys.suspend() } },
-        { id: "hibernate", icon: Theme.g(0xf0717), confirm: true, run: () => { Popups.close(); Quickshell.execDetached(["systemctl", "hibernate"]) } },
+        { id: "hibernate", icon: Theme.g(0xf0717), confirm: true, run: () => { Popups.close(); Sys.hibernate() } },
         { id: "logout", icon: Theme.glyph.out, confirm: true, run: () => Sys.logout() },
         { id: "reboot", icon: Theme.glyph.reboot, confirm: true, run: () => Sys.reboot() },
         { id: "poweroff", icon: Theme.glyph.power, confirm: true, run: () => Sys.poweroff() }

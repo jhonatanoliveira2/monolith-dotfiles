@@ -47,6 +47,15 @@ _m preflight.configs "%s configuration files found in the repository." "%s arqui
 _m preflight.symlink_dir "Refusing to write through a symlinked directory: %s" "Recusando gravar através de um diretório que é link simbólico: %s"
 _m preflight.symlink_hint "Use --force-symlinks only if you are sure (the link target would be modified)." "Use --force-symlinks apenas se tiver certeza (o destino do link seria modificado)."
 _m preflight.symlink_allowed "Writing through symlinked directory (allowed): %s" "Gravando através de diretório com link simbólico (permitido): %s"
+_m signature.good "Signed revision: %s" "Revisão assinada: %s"
+_m signature.dirty "Files changed or added in this folder are not covered by the signature." "Arquivos alterados ou adicionados nesta pasta não são cobertos pela assinatura."
+_m signature.off "No trusted key in allowed_signers: the signature is not checked." "Nenhuma chave confiável em allowed_signers: a assinatura não é conferida."
+_m signature.no_git "Not a git clone: the signature cannot be checked." "Não é um clone do git: a assinatura não pode ser conferida."
+_m signature.unsigned "This revision is not signed (expected for your own commits, not for a fresh clone)." "Esta revisão não está assinada (normal nos seus próprios commits, não em um clone novo)."
+_m signature.untrusted "This revision is NOT signed with a trusted key: it may not come from the project." "Esta revisão NÃO foi assinada com uma chave confiável: ela pode não ser do projeto."
+_m signature.error "The signature could not be checked: %s" "A assinatura não pôde ser conferida: %s"
+_m signature.continue "Install it anyway?" "Instalar mesmo assim?"
+_m signature.stopped "Stopped: nothing was changed." "Interrompido: nada foi alterado."
 _m preflight.log "Technical log: %s" "Log técnico: %s"
 
 # ---- dependency report ------------------------------------------------------------------

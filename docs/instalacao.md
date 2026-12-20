@@ -28,6 +28,35 @@ Faça uma simulação e, se o plano estiver correto, execute a instalação:
 
 O instalador verifica os pré-requisitos e as dependências, planeja os arquivos a instalar, cria um snapshot dos arquivos que serão substituídos e então copia a configuração. Ele também disponibiliza os wallpapers do projeto em `~/Pictures/Wallpapers` e `~/Videos/wallpaper-live`.
 
+## Assinatura
+
+As revisões publicadas são assinadas com uma chave SSH. Antes da primeira instalação, dentro do clone:
+
+```bash
+git -c gpg.ssh.allowedSignersFile="$PWD/configs/.config/quickshell/scripts/allowed_signers" verify-commit HEAD
+```
+
+A resposta deve ser `Good "git" signature for monolith-dotfiles`, com esta chave:
+
+```
+SHA256:KviAKSJ9dv9g743GSgeU47sIuj4oxH+1iQBA4SwSErg
+```
+
+- Na primeira vez, a lista de chaves vem no próprio clone, então compare a impressão digital com uma vista em outro
+  lugar (outra rede, outro computador). Depois disso, quem decide é a lista já instalada.
+- **Configurações → Atualização** confere a nova revisão com a lista instalada antes de gravar ou rodar qualquer
+  arquivo dela. Uma revisão sem assinatura, ou assinada com outra chave, não é instalada. A página
+  diz se a versão está assinada, com qual chave, e o que isso significa.
+- O `install.sh` também mostra o resultado. Ele avisa quando a revisão não está assinada, porque os seus próprios
+  commits não são, e pergunta antes de continuar quando a assinatura está errada (com `--yes`, só avisa).
+- A assinatura diz quem publicou o código, não que o código não tem bugs. Os pacotes vêm da sua distribuição e são
+  conferidos por ela. No NixOS, o arquivo de lock do flake fixa a revisão e esta conferência não roda.
+- **Forks:** assine com a sua chave e coloque-a em `configs/.config/quickshell/scripts/allowed_signers`, ou apague a
+  linha da chave para desligar a conferência. Depois rode o `install.sh` uma vez
+  manualmente nos computadores que já têm o shell: o botão ainda confia na chave antiga. Passos no [README](../README.pt-br.md).
+
+Conferir precisa do `ssh-keygen`, do pacote `openssh`.
+
 ## Arch Linux e CachyOS
 
 O instalador lê o `/etc/os-release` e informa o que encontrou: Arch Linux (`ID=arch`), CachyOS (`ID=cachyos`) ou outra distribuição com `pacman` (`ID_LIKE=arch`). Todas passam pelas mesmas etapas; as diferenças entre elas são tratadas por verificações que também rodam no Arch, e não por caminhos de código separados:

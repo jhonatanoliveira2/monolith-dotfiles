@@ -20,6 +20,7 @@ Rectangle {
     Behavior on color { ColorAnimation { duration: Theme.dur(100) } }
 
     Text {
+        textFormat: Text.PlainText
         id: ic
         anchors { left: parent.left; leftMargin: 10; verticalCenter: parent.verticalCenter }
         width: 20
@@ -31,6 +32,7 @@ Rectangle {
     Column {
         anchors { left: ic.right; leftMargin: 8; right: tr.left; rightMargin: 8; verticalCenter: parent.verticalCenter }
         Text {
+            textFormat: Text.PlainText
             width: parent.width
             text: root.title
             color: root.dim ? Theme.grayMid : root.selected ? Theme.white : Theme.grayLight
@@ -38,6 +40,7 @@ Rectangle {
             elide: Text.ElideRight
         }
         Text {
+            textFormat: Text.PlainText
             visible: root.subtitle !== ""
             width: parent.width
             text: root.subtitle
@@ -47,6 +50,7 @@ Rectangle {
         }
     }
     Text {
+        textFormat: Text.PlainText
         id: tr
         anchors { right: parent.right; rightMargin: 10; verticalCenter: parent.verticalCenter }
         text: root.trailing

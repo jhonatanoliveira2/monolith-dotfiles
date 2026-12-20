@@ -23,6 +23,7 @@ Item {
         border.color: b.armed ? Theme.white : ma.containsMouse ? Theme.grayMid : (Theme.nothing ? Palettes.alpha("#ffffff", 0.10) : Theme.line)
         Behavior on border.color { ColorAnimation { duration: Theme.dur(120) } }
         Text {
+            textFormat: Text.PlainText
             anchors.centerIn: parent
             text: b.armed ? "?" : b.icon
             color: b.armed || ma.containsMouse ? Theme.white : Theme.grayLight

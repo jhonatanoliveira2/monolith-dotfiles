@@ -5,7 +5,8 @@ import "../core"
 import "../components"
 
 // Checks the local clone against its real remote / branch (scripts/update-check.sh), shows every failure as is,
-// then `git pull --ff-only` + the installer (configs only, no packages). Installed by Nix (Distro.nixManaged), there
+// checks that the new revision is signed with a key this shell already trusts (scripts/verify-commit.sh), then
+// fast-forwards to it and runs the installer (scripts/update-run.sh: configs only, no packages). Installed by Nix (Distro.nixManaged), there
 // is no clone: the pinned flake revision is compared with the branch on GitHub and "Update now" runs the
 // Home Manager option programs.monolith.updateCommand in a terminal (flake update + rebuild).
 Column {
@@ -22,6 +23,11 @@ Column {
     readonly property string nixCmd: String(Distro.nix.updateCommand || "")
     readonly property bool nixNewer: nix && !!info.apihead && info.apihead !== nixRev
 
+    // the new revision is signed with a key of the installed list ("off": a fork without keys, nothing to check)
+    readonly property string signature: info.signature || ""
+    readonly property alias signatureCard: sig
+    readonly property bool refused: !nix && !!info.target && signature !== "good" && signature !== "off"
+
     function check() {
         upState = "checking"; info = ({}); changes = []
         checkProc.command = nix ? ["bash", Quickshell.shellPath("scripts/update-check.sh"), "", Distro.nix.repo || Registry.repoUrl, Distro.nix.branch || "main"]
@@ -33,14 +39,12 @@ Column {
             if (nixCmd) Quickshell.execDetached([Config.terminal, "-e", "sh", "-c", nixCmd + "; echo; read -p 'Enter...' x"])
             return
         }
+        if (refused) return
         upState = "updating"; log = ""
         const b = info.branch && info.branch !== "(detached)" ? info.branch : "main"
-        // An existing clone moves to exactly the revision the check listed (`target`, already fetched): what runs
-        // is what was shown, even if the remote changed in between. Only without it (older check output) it pulls.
-        updProc.command = ["sh", "-c", "set -e; export GIT_TERMINAL_PROMPT=0; if [ -d \"$1/.git\" ]; then " +
-                           "if [ -n \"$4\" ]; then git -C \"$1\" merge --ff-only \"$4\"; else git -C \"$1\" pull --ff-only origin \"$3\"; fi; " +
-                           "else git clone --branch \"$3\" \"$2\" \"$1\"; fi; " +
-                           "cd \"$1\" && bash scripts/install.sh --yes --no-deps --no-color --no-clear", "sh", path, info.url || Registry.repoUrl, b, info.target || ""]
+        // scripts/update-run.sh: the clone moves to exactly the revision the check listed (`target`), once its signature
+        // is verified again, then the installer runs (configs only)
+        updProc.command = ["bash", Quickshell.shellPath("scripts/update-run.sh"), path, info.url || Registry.repoUrl, b, info.target || ""]
         updProc.running = true
     }
     Component.onCompleted: check()
@@ -104,13 +108,22 @@ Column {
                 spacing: 6; topPadding: 4
                 Btn { compact: true; icon: Theme.glyph.refresh; text: Labels.t("check"); onActivated: root.check() }
                 Btn {
-                    visible: !root.nix || root.nixCmd !== ""
+                    visible: root.nix ? root.nixCmd !== "" : !root.refused
                     compact: true; active: root.nix ? root.nixNewer : root.behind > 0 || root.info.clone === "0"; confirm: !root.nix && root.info.clone !== "0"      // code from the remote is about to run: always a second click
                     text: root.info.clone === "0" && !root.nix ? Labels.t("clone") : Labels.t("updateNow")
                     onActivated: root.update()
                 }
             }
         }
+    }
+
+    SignatureCard {
+        id: sig
+        width: parent.width
+        status: root.nix ? "nix" : root.upState === "checking" ? "checking" : root.info.clone === "0" ? "clone"
+              : root.info.branch === "(detached)" ? "detached" : !root.info.target ? "none" : root.signature || "error"
+        pending: root.behind !== 0               // -1: unknown, so it may well be something new
+        signer: root.info.signer || ""; reason: root.info.reason || ""; revision: root.info.target || ""
     }
 
     // what the update brings, to be read before the second click

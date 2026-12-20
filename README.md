@@ -27,6 +27,54 @@ cd monolith-dotfiles && ./scripts/install.sh
 
 Your files are backed up first; `./scripts/restore.sh` undoes it. [Installation guide](docs/installation.md)
 
+Revisions are signed, and updates from Settings are only installed when the signature matches. Key:
+`SHA256:KviAKSJ9dv9g743GSgeU47sIuj4oxH+1iQBA4SwSErg` ([how to check](docs/installation.md#signature))
+
+Checking needs the `openssh` package. Without it, Settings > Update shows the command that installs it and updates nothing.
+
+<details>
+<summary>Forks: change or remove the signing key</summary>
+<br>
+
+A fork comes with this project's key, so Settings > Update refuses commits you did not sign with it. The trusted keys
+are in [`allowed_signers`](configs/.config/quickshell/scripts/allowed_signers).
+
+**Use your own key**
+
+1. Create a key and tell Git, in your clone, to sign with it:
+
+   ```bash
+   ssh-keygen -t ed25519 -f ~/.ssh/my-signing-key
+   git config gpg.format ssh
+   git config user.signingkey ~/.ssh/my-signing-key.pub
+   git config commit.gpgsign true
+   cat ~/.ssh/my-signing-key.pub
+   ```
+
+2. In `allowed_signers`, replace the last line with a name without spaces and the first two parts of what `cat` showed:
+
+   ```
+   my-fork namespaces="git" ssh-ed25519 AAAA...
+   ```
+
+3. Put your key's fingerprint (`ssh-keygen -lf ~/.ssh/my-signing-key.pub`) in the READMEs and installation guides, and commit.
+4. Run `./scripts/install.sh` once on each computer that already has the shell. The button would refuse this change,
+   because the key installed there is still the old one.
+
+Keep a copy of the private key (`~/.ssh/my-signing-key`) and never publish it. Without it you cannot sign updates.
+
+**Remove the key**
+
+Delete only the last line of `allowed_signers`, commit, and run `./scripts/install.sh` once. Updates are then installed
+without checking who published them. Keep the file: if it is missing, updates are refused.
+
+**Replace a key that is already in use**
+
+Add the new key on a line of its own, commit signed with the **old** key, and publish. Remove the old line only after
+people have updated.
+
+</details>
+
 **NixOS**, from the installer ISO:
 
 ```bash

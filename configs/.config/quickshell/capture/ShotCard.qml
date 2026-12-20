@@ -103,6 +103,7 @@ PanelWindow {
                     cache: false
                 }
                 Text {
+                    textFormat: Text.PlainText
                     anchors.centerIn: parent
                     visible: Capture.cardKind === "video"
                     text: ""

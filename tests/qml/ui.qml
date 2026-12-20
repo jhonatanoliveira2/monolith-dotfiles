@@ -24,6 +24,8 @@ ShellRoot {
             spacing: 20
             PageNetwork { id: pnet; width: parent.width }
             PageBluetooth { id: pbt; width: parent.width }
+            PageUpdate { id: pup; width: parent.width }
+            SignatureCard { id: nixCard; width: parent.width; status: "nix" }
         }
     }
 
@@ -112,6 +114,8 @@ ShellRoot {
         "*:AA\\:BB\\:CC\\:DD\\:EE\\:FF:Casa\\: 5G:36:5180 MHz:540 Mbit/s:78:WPA2 WPA3"
     ].join("\n")
 
+    property var netMessages: []
+    Connections { target: Net; function onMessageChanged() { root.netMessages = root.netMessages.concat([Net.message]) } }
     Timer {
         interval: 900; running: true
         onTriggered: {
@@ -125,6 +129,7 @@ ShellRoot {
             // a saved network's password (fake nmcli from tests/test-shell.sh logs what it gets): changed in place
             Net.changeSavedPassword("ok-uuid", "new pass:1\\x")
             Net.changeSavedPassword("bad-uuid", "wrongpass9")
+            Net.changeSavedPassword("locked-uuid", "newpass12")
             console.log("RESULT pskValid=" + ["12345678", "1234567", " lead1234", "tail1234 ", "a\nb12345678", "x".repeat(64),
                                               "A".repeat(63), "0123456789abcdef".repeat(4)].map(p => Net.validPsk(p) ? 1 : 0).join(""))
             Net.showPsk("slow-uuid")
@@ -134,6 +139,29 @@ ShellRoot {
             console.log("RESULT kinds=" + icons.map(i => Bt.kind({ icon: i }).key.replace("btKind", "")).join(","))
             console.log("RESULT pages=" + (pnet.height > 0) + "/" + (pbt.height > 0))
             console.log("RESULT skins=" + (skinA.status === Loader.Ready) + "/" + (skinB.status === Loader.Ready))
+            // Settings > Update: what the page says about the signature, in each state and language
+            const states = { good: { target: "0123456789", signature: "good", signer: "me SHA256:abc", behind: "2" }, unsigned: { target: "a", signature: "unsigned", behind: "1" },
+                untrusted: { target: "a", signature: "untrusted", behind: "1" }, silent: { target: "a", behind: "1" }, off: { target: "a", signature: "off", behind: "1" },
+                nokeygen: { target: "a", signature: "error", reason: "ssh-keygen is missing (package openssh)", behind: "1" }, clone: { clone: "0" }, none: {}, detached: { clone: "1", branch: "(detached)" },
+                unknown: { target: "a", signature: "unsigned", behind: "-1" },
+                goodNow: { target: "a", signature: "good", behind: "0" }, unsignedNow: { target: "a", signature: "unsigned", behind: "0" }, untrustedNow: { target: "a", signature: "untrusted", behind: "0" } }
+            const before = Settings.language, card = pup.signatureCard
+            for (const l of ["en", "pt"]) {
+                Settings.language = l
+                const texts = []
+                for (const s in states) {
+                    pup.info = states[s]; pup.upState = "idle"
+                    if (s !== "unknown") texts.push(card.title + "|" + card.meaning)
+                    if (l === "en") console.log("RESULT sig_" + s + "=" + (pup.refused ? "refused" : "allowed") + "/" + (card.bad ? "warns" : "calm") + "/" + card.title)
+                }
+                console.log("RESULT sigTexts_" + l + "=" + new Set(texts).size + "/" + texts.length + "/" + texts.some(t => /upSig|undefined|^\||\|$/.test(t)))
+            }
+            Settings.language = before
+            pup.info = states.good
+            console.log("RESULT sigFacts=" + card.facts.map(f => f[1]).filter(v => v).join(","))
+            pup.info = states.nokeygen
+            console.log("RESULT sigExplainNix=" + nixCard.explain.join(",") + "/" + (Labels.t("upSigWhatNix") !== "upSigWhatNix"))
+            console.log("RESULT sigHint=" + (card.meaning.indexOf("openssh") >= 0))
             flow.leaving = true
             console.log("RESULT authUp=" + (authWin.status === Loader.Ready) + "/" + (authWin.item ? authWin.item.waiting : "-"))
             const std = authWin.item.prompt === Strings.t("password")
@@ -151,6 +179,8 @@ ShellRoot {
         id: done; interval: 900
         onTriggered: {
             console.log("RESULT exited=" + root.exitedDefault + "/" + root.exitedNothing)
+            console.log("RESULT pskLocked=" + (root.netMessages.indexOf(Strings.t("netPskFail")) >= 0 ? "said" : "silent")
+                        + "/" + (Net.working["locked-uuid"] ? "busy" : "free"))
             console.log("RESULT pskStale=" + JSON.stringify(Net.psk) + "/" + Net.pskFor)
             Qt.quit()
         }

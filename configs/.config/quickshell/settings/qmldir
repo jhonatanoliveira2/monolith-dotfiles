@@ -26,3 +26,4 @@ NoiseCard 1.0 NoiseCard.qml
 Panel 1.0 Panel.qml
 Facts 1.0 Facts.qml
 ExpandRow 1.0 ExpandRow.qml
+SignatureCard 1.0 SignatureCard.qml

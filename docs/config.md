@@ -87,7 +87,7 @@ Microphone, Widgets, Notifications, Network, Bluetooth, Power (laptops only), St
   files last. Delete a file to go back to your own `modules/*.lua`. A monitor change reverts after 15 seconds
   unless you click **Keep**.
 - **Microphone** has noise suppression with one engine at a time: RNNoise, DeepFilterNet 3 / Plus, DPDFNet
-  (HushMic), Alt-Denoiser, WebRTC, SpeexDSP or Noise Repellent, each with its own settings, measured CPU and
+  (HushMic), WebRTC, SpeexDSP or Noise Repellent, each with its own settings, measured CPU and
   latency, and install / remove buttons (see [Microphone noise suppression](noise-suppression.md)), and a 5-band
   equalizer (100 Hz – 8 kHz, ±12 dB, with an 80 Hz high-pass) with presets, including *Deep voice*.
   Drag a band, scroll over it (±1 dB) or double-click it (0 dB); **Undo changes** returns to the values from
@@ -181,6 +181,11 @@ Microphone, Widgets, Notifications, Network, Bluetooth, Power (laptops only), St
 `SUPER + Z`, the idle timer (`hypridle`, 10 min), `loginctl lock-session` and the shell's Lock buttons all run
 `~/.config/hypr/scripts/lock.sh`, which starts the MONOLITH lock screen: `~/.config/quickshell/lock.qml`, a
 Quickshell process of its own (a crash or reload of the shell never unlocks the screen).
+
+Suspend and hibernate from the shell, the lock screen or the idle timer go through `~/.config/hypr/scripts/sleep.sh`:
+it locks first, asks Hyprland whether the session is locked, and only then sleeps. If the lock does not come up, the
+computer stays awake and a notification says so; only the critical battery action sleeps anyway. `idle.sh`, next to it,
+starts `hypridle` again if it dies (it also locks when the lid is closed); to stop it for good, `pkill hypridle`.
 
 - **Two layouts**, one per theme, over the same logic (`lock/LockContent.qml`: background, clock, password;
   `lock/LockDefault.qml`, `lock/LockNothing.qml`: the look).
@@ -374,6 +379,7 @@ off; nothing else leaves the machine.
 | YouTube Music controls | `127.0.0.1` (the player's API Server plugin) | local only | when YouTube Music is the player | — |
 
 Before an update runs, Settings > Update lists the commits it brings (and says when the installer itself changes)
-and asks for a second click; the clone is then fast-forwarded to exactly the listed revision. The command line of
+and asks for a second click; the clone is then fast-forwarded to exactly the listed revision, if it is signed with a
+key the installed shell trusts ([Signature](installation.md#signature)). The command line of
 the center menu keeps its history in `settings.json`; *Keep the command history* (Settings > Bar > Center menu)
 turns that off and clears what was saved.

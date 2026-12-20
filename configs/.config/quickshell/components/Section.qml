@@ -6,6 +6,7 @@ Item {
     property string text: ""
     implicitHeight: 26
     Text {
+        textFormat: Text.PlainText
         anchors { left: parent.left; leftMargin: 10; verticalCenter: parent.verticalCenter }
         text: parent.text.toUpperCase()
         color: Theme.grayMid

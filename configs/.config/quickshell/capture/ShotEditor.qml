@@ -309,6 +309,7 @@ PanelWindow {
         Component {
             id: textC
             Text {
+                textFormat: Text.PlainText
                 x: mk.m.x; y: mk.m.y
                 text: mk.m.t
                 font.family: Theme.fontSans; font.pixelSize: mk.m.s; font.weight: Font.DemiBold

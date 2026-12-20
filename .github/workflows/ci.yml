@@ -30,6 +30,11 @@ jobs:
           command -v luac >/dev/null || sudo ln -s "$(command -v luac5.4)" /usr/local/bin/luac
           bash tests/lint.sh --strict
 
+      # Settings > Update refuses a revision that is not signed with a key of allowed_signers: never publish one
+      - name: The published revision is signed
+        if: github.event_name == 'push' && github.repository == 'jhonatanoliveira2/monolith-dotfiles'
+        run: bash configs/.config/quickshell/scripts/verify-commit.sh "$PWD" HEAD
+
       - name: Documentation
         run: bash tests/test-docs.sh
 

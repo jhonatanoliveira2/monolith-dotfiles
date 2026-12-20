@@ -87,7 +87,7 @@ Menu `Super` → **Configurações** (ou `qs ipc call shell settings <página>`)
   esses dois arquivos por último. Apague um arquivo para voltar aos seus `modules/*.lua`. Uma mudança de
   monitor é revertida após 15 segundos se você não clicar em **Manter**.
 - **Microfone** tem supressão de ruído com um motor por vez: RNNoise, DeepFilterNet 3 / Plus, DPDFNet
-  (HushMic), Alt-Denoiser, WebRTC, SpeexDSP ou Noise Repellent, cada um com seus ajustes, CPU e latência
+  (HushMic), WebRTC, SpeexDSP ou Noise Repellent, cada um com seus ajustes, CPU e latência
   medidas e botões de instalar / remover (ver [Supressão de ruído do microfone](noise-suppression.pt-br.md)), e
   um equalizador de 5 faixas (100 Hz – 8 kHz, ±12 dB, com corte abaixo de 80 Hz) com predefinições, incluindo
   *Voz grave*. Arraste uma faixa, role sobre ela (±1 dB) ou dê clique duplo (0 dB); **Desfazer alterações**
@@ -185,6 +185,12 @@ Menu `Super` → **Configurações** (ou `qs ipc call shell settings <página>`)
 `SUPER + Z`, o tempo de inatividade (`hypridle`, 10 min), `loginctl lock-session` e os botões Bloquear do shell
 rodam `~/.config/hypr/scripts/lock.sh`, que abre a tela de bloqueio do MONOLITH: `~/.config/quickshell/lock.qml`, um
 processo do Quickshell separado (uma queda ou recarga do shell nunca desbloqueia a tela).
+
+Suspender e hibernar pelo shell, pela tela de bloqueio ou por inatividade passam pelo `~/.config/hypr/scripts/sleep.sh`:
+ele bloqueia primeiro, pergunta ao Hyprland se a sessão está bloqueada e só então suspende. Se o bloqueio não aparece,
+o computador continua ligado e uma notificação avisa; só a ação de bateria crítica suspende mesmo assim. O `idle.sh`,
+ao lado dele, inicia o `hypridle` de novo se ele morrer (é ele que bloqueia ao fechar a tampa); para pará-lo de vez,
+`pkill hypridle`.
 
 - **Dois layouts**, um por tema, sobre a mesma lógica (`lock/LockContent.qml`: fundo, relógio, senha;
   `lock/LockDefault.qml`, `lock/LockNothing.qml`: o visual).
@@ -380,6 +386,7 @@ desligado; nada além disso sai da máquina.
 | Controles do YouTube Music | `127.0.0.1` (plugin API Server do player) | só local | quando o YouTube Music é o player | — |
 
 Antes de uma atualização rodar, Configurações > Atualização lista os commits que ela traz (e avisa quando o próprio
-instalador muda) e pede um segundo clique; o clone é então avançado exatamente para a revisão listada. A linha de
+instalador muda) e pede um segundo clique; o clone é então avançado exatamente para a revisão listada, se
+ela estiver assinada com uma chave em que o shell instalado confia ([Assinatura](instalacao.md#assinatura)). A linha de
 comando do menu central guarda o histórico no `settings.json`; *Guardar o histórico de comandos* (Configurações >
 Barra > Menu central) desliga isso e apaga o que foi salvo.

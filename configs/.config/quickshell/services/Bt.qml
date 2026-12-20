@@ -239,12 +239,23 @@ Singleton {
         const s = String(value || "")
         return kind === "passkey" ? s.replace(/[^0-9]/g, "").slice(0, 6) : s.replace(/[^0-9A-Za-z]/g, "").slice(0, 16)
     }
+    // bluetoothctl's prompts do not say which device asks. "Accept pairing" only comes for a pairing that the other
+    // side started, so it is never answered here, whatever is being paired or connected at that moment; a service is
+    // allowed by itself only when the device being connected here is the only one connected that has to ask
+    // (a trusted device does not ask)
+    function ownService(d, list) {
+        return !!d && d.paired && !list.some(x => x !== d && x.connected && !x.trusted)
+    }
+    // the device a prompt is shown for: the one being paired from here, for the codes of that pairing; else unknown
+    function asker(kind) {
+        if (kind === "authorize" || kind === "service") return null
+        if (target && op === "pair" && !target.paired) return target
+        return Bluetooth.devices.values.find(x => x.pairing) || null
+    }
     function ask(kind, code) {
         if (request && request.kind === kind) return            // readline redraws the same prompt
-        const d = target || Bluetooth.devices.values.find(x => x.pairing) || null
-        // service / Just Works prompts for an operation started here (or a paired device) answer themselves
-        if ((kind === "authorize" || kind === "service") && d && (d === target || d.paired)) { agent.write("yes\n"); return }
-        request = { kind: kind, code: code || "", device: label(d) }
+        if (kind === "service" && ownService(target, Bluetooth.devices.values)) { agent.write("yes\n"); return }
+        request = { kind: kind, code: code || "", device: label(asker(kind)) }
         if (kind !== "display") reqTimeout.restart()
         if (target) watch.restart()
         if (Popups.current !== "bluetooth") Popups.toggleFocused("bluetooth")
@@ -262,6 +273,8 @@ Singleton {
     }
     function line(l) {
         let m
+        // "[NEW] Device <address> <name>" and the like: the name is the other side's text, not an event
+        if (/\bDevice ([0-9A-F]{2}:){5}[0-9A-F]{2}\b/.test(l)) return
         if (/Agent registered/.test(l)) agent.write("default-agent\n")
         else if (/Default agent request successful/.test(l)) { agentReady = true; agentFails = 0 }
         else if (/Agent unregistered|Agent released|Waiting to connect to bluetoothd/.test(l)) agentReady = false

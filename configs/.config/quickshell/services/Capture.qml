@@ -305,8 +305,12 @@ Singleton {
             "bash", videosDir, base(), "mp4", pidFile, infoFile, run + "/rec.log"].concat(args))
         firstPoll.restart()
     }
+    // sets $pid and succeeds when the pid file ($1) names a live recorder: one that died leaves its file behind, and
+    // the number may belong to any other program by then
+    readonly property string recorderAlive: 'pid=$(cat "$1" 2>/dev/null); case $pid in "" | *[!0-9]*) false ;; '
+        + '*) tr "\\0" " " <"/proc/$pid/cmdline" 2>/dev/null | grep -q gpu-screen-recorder ;; esac'
     function stopRecording() {
-        Quickshell.execDetached(["sh", "-c", 'pid=$(cat "$1" 2>/dev/null) && kill -INT "$pid"; rm -f "$1" "$2"', "sh", pidFile, infoFile])
+        Quickshell.execDetached(["sh", "-c", recorderAlive + ' && kill -INT "$pid"; rm -f "$1" "$2"', "sh", pidFile, infoFile])
         const f = recFile
         recording = false; recStarting = false
         if (f !== "") showCard(f, "video", "", null, false)
@@ -315,7 +319,7 @@ Singleton {
     // is a recorder running (started here or by toggle-gsr.sh)? "up", then "<start>\t<file>", when it is
     function poll() {
         if (!pollProc.running)
-            pollProc.exec(["sh", "-c", 'pid=$(cat "$1" 2>/dev/null) && kill -0 "$pid" 2>/dev/null && { echo up; cat "$2" 2>/dev/null; }; true', "sh", pidFile, infoFile])
+            pollProc.exec(["sh", "-c", recorderAlive + ' && { echo up; cat "$2" 2>/dev/null; }; true', "sh", pidFile, infoFile])
     }
     Process {
         id: pollProc

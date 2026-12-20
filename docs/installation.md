@@ -29,6 +29,35 @@ Preview the plan, then run the installer if it looks right:
 
 The installer checks prerequisites and dependencies, plans the files to deploy, snapshots files that will be replaced, and then copies the configuration. It also makes the project wallpapers available in `~/Pictures/Wallpapers` and `~/Videos/wallpaper-live`.
 
+## Signature
+
+The published revisions are signed with an SSH key. Before the first installation, inside the clone:
+
+```bash
+git -c gpg.ssh.allowedSignersFile="$PWD/configs/.config/quickshell/scripts/allowed_signers" verify-commit HEAD
+```
+
+It must answer `Good "git" signature for monolith-dotfiles` with this key:
+
+```
+SHA256:KviAKSJ9dv9g743GSgeU47sIuj4oxH+1iQBA4SwSErg
+```
+
+- The first time, the list of keys comes with the clone itself, so compare the fingerprint with one seen somewhere
+  else (another network, another computer). After that, the list already installed decides.
+- **Settings → Update** checks the new revision with the installed list before any of its files is written or run. An
+  unsigned revision, or one signed with another key, is not installed. The page
+  says whether the version is signed, by which key, and what that means.
+- `install.sh` shows the result too. It warns about an unsigned revision, because your own commits are not signed,
+  and asks before going on when the signature is wrong (with `--yes` it only warns).
+- The signature says who published the code, not that the code has no bugs. Packages come from your distribution and
+  are checked by it. On NixOS, the flake's lock file pins the revision and this check does not run.
+- **Forks:** sign with your own key and put it in `configs/.config/quickshell/scripts/allowed_signers`, or delete the
+  key line there to turn the check off. Then run `install.sh` once by hand on
+  computers that already have the shell: the button still trusts the old key. Steps in the [README](../README.md).
+
+Checking needs `ssh-keygen`, from the `openssh` package.
+
 ## Arch Linux and CachyOS
 
 The installer reads `/etc/os-release` and reports what it found: Arch Linux (`ID=arch`), CachyOS (`ID=cachyos`) or another `pacman` distribution (`ID_LIKE=arch`). All of them go through the same steps; the differences between them are handled by checks that also run on Arch, not by separate code paths:

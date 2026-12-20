@@ -66,6 +66,7 @@ Item {
                     border.color: s.d && s.d.succeeded ? Theme.accent : Theme.line
                     Behavior on color { ColorAnimation { duration: Theme.dur(160) } }
                     Text {
+                        textFormat: Text.PlainText
                         anchors.centerIn: parent
                         text: s.d && s.d.succeeded ? Theme.glyph.check : Theme.glyph.lock
                         color: Theme.white
@@ -205,6 +206,7 @@ Item {
                         opacity: ready ? 1 : 0.4
                         Behavior on opacity { NumberAnimation { duration: Theme.dur(120) } }
                         Text {
+                            textFormat: Text.PlainText
                             id: goLabel
                             anchors.centerIn: parent
                             text: s.en ? "Authenticate" : "Autenticar"

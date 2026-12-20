@@ -6,8 +6,16 @@
 PIDFILE=${XDG_RUNTIME_DIR:-/tmp}/monolith-gsr.pid
 INFOFILE=${XDG_RUNTIME_DIR:-/tmp}/monolith-gsr.info
 
-if [ -f "$PIDFILE" ] && kill -0 "$(cat "$PIDFILE")" 2>/dev/null; then
-    kill -INT "$(cat "$PIDFILE")"
+# sets $pid when the pid file names a live recorder: one that died leaves its file behind, and the number may belong
+# to any other program by then
+recorder_alive() {
+    pid=$(cat "$PIDFILE" 2>/dev/null)
+    case $pid in "" | *[!0-9]*) return 1 ;; esac
+    tr '\0' ' ' <"/proc/$pid/cmdline" 2>/dev/null | grep -q gpu-screen-recorder
+}
+
+if recorder_alive; then
+    kill -INT "$pid"
     rm -f "$PIDFILE" "$INFOFILE"
     notify-send -a "GPU-Screen-Recorder" "Recording" "Stopping recording..."
 else

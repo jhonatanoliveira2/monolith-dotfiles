@@ -9,8 +9,9 @@ Process {
     id: w
     property string label: ""
     property bool wanted: false
+    property bool waiting: false              // it died: not running until the pause is over
     signal event()
-    running: wanted
+    running: wanted && !waiting
     stdout: SplitParser { onRead: w.event() }
     // the last lines of the error output only: these commands run for the whole session
     property var errTail: []
@@ -19,8 +20,10 @@ Process {
         if (!w.wanted) return
         console.warn("[events]", w.label, "exited", code, w.errTail.join(" | "))
         w.errTail = []
+        w.waiting = true
         retryTimer.restart()
     }
-    // Process takes no child objects: the retry timer hangs off a property
-    property Timer retry: Timer { id: retryTimer; interval: 5000; onTriggered: if (w.wanted) w.running = true }
+    // Process takes no child objects: the retry timer hangs off a property. It never writes `running`: that would
+    // replace the binding above, and the command would go on after nobody wants it.
+    property Timer retry: Timer { id: retryTimer; interval: 5000; onTriggered: w.waiting = false }
 }

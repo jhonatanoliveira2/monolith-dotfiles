@@ -25,6 +25,7 @@ Rectangle {
             color: Capture.recColor
         }
         Text {
+            textFormat: Text.PlainText
             id: label
             text: chip.text
             color: chip.on ? (Theme.nothing ? "#000000" : Theme.onAccent) : Theme.grayLight

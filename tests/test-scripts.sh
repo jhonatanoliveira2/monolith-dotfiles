@@ -114,6 +114,81 @@ is "no clone: clone=0" "$(sed -n 's/^clone=//p' <<<"$out")" "0"
 is "no clone: the repository is taken from the fallback URL" "$(sed -n 's/^slug=//p' <<<"$out")" "owner/repo"
 is "no temporary file is left behind" "$(find "${TMPDIR:-/tmp}" -maxdepth 1 -name 'tmp.*' -newer "$TMP/origin/file" -user "$(id -u)" -type f 2>/dev/null | wc -l)" "0"
 
+echo "== signatures: verify-commit.sh, update-check.sh, update-run.sh (a throw-away key and remote)"
+if command -v ssh-keygen >/dev/null 2>&1; then
+    SK="$TMP/sign"; mkdir -p "$SK"
+    ssh-keygen -q -t ed25519 -N '' -C owner -f "$SK/owner"; ssh-keygen -q -t ed25519 -N '' -C other -f "$SK/other"
+    printf 'monolith namespaces="git" %s\n' "$(cut -d' ' -f1,2 "$SK/owner.pub")" >"$SK/allowed"
+    signed() { local k=$1; shift; git -c user.name=t -c user.email=t@t -c gpg.format=ssh -c user.signingkey="$SK/$k" -c commit.gpgsign=true "$@"; }
+    G init -q "$SK/origin"; mkdir -p "$SK/origin/scripts"
+    printf '#!/usr/bin/env bash\necho "installed $*" >>"$INSTLOG"\n' >"$SK/origin/scripts/install.sh"
+    G -C "$SK/origin" add -A; signed owner -C "$SK/origin" commit -qm "one"
+    G clone -q "$SK/origin" "$SK/clone"
+    export INSTLOG="$SK/installed"
+    V="$S/verify-commit.sh"
+    vstate() { bash "$V" "$SK/origin" HEAD "${1:-$SK/allowed}" 2>/dev/null | sed -n 's/^signature=//p'; }
+    sig() { bash "$S/update-check.sh" "$SK/clone" "" "" "$SK/allowed" 2>/dev/null | sed -n 's/^signature=//p'; }
+    # the check has fetched the revision by then (Settings > Update)
+    upd() { : >"$INSTLOG"; G -C "$SK/clone" fetch -q origin 2>/dev/null; bash "$S/update-run.sh" "$SK/clone" "$SK/origin" main "${1-$(G -C "$SK/origin" rev-parse HEAD)}" "${2:-$SK/allowed}" >"$SK/out" 2>&1; }
+    head_of() { G -C "$SK/$1" rev-parse HEAD 2>/dev/null; }
+    is "a commit signed with the key of the installed list" "$(vstate)" "good"
+    out=$(bash "$V" "$SK/origin" HEAD "$SK/allowed" 2>/dev/null)
+    [[ $out =~ (^|$'\n')signer=monolith\ SHA256:[A-Za-z0-9+/]+$ ]] && ok "... with the signer and the key's fingerprint" || ko "... with the signer and the key's fingerprint"
+    printf '# only comments\n\n' >"$SK/empty"; is "a list with no key (a fork that does not sign): nothing to check against" "$(vstate "$SK/empty")" "off"
+    is "the list is missing: said, never taken as nothing to check" "$(vstate "$SK/none")" "error"
+    # updates
+    echo 2 >"$SK/origin/f"; G -C "$SK/origin" add -A; signed owner -C "$SK/origin" commit -qm "two"
+    is "update-check: the new commit's signature" "$(sig)" "good"
+    upd; rc=$?
+    [[ $rc == 0 && $(head_of clone) == "$(head_of origin)" && $(cat "$INSTLOG") == "installed --yes --no-deps --no-color --no-clear" ]] && ok "update-run: a signed update is applied and installed" || ko "update-run: a signed update is applied and installed (rc $rc)"
+    before=$(head_of clone)
+    refused() { [[ $rc != 0 && $(head_of clone) == "$before" && ! -s $INSTLOG ]] && grep -qE 'update refused: signature=(unsigned|untrusted)' "$SK/out"; }
+    echo 3 >"$SK/origin/f"; G -C "$SK/origin" commit -qam "three, not signed"
+    is "update-check: not signed" "$(sig)" "unsigned"
+    upd; rc=$?; refused && ok "update-run: an unsigned update changes and runs nothing" || ko "update-run: an unsigned update changes and runs nothing (rc $rc)"
+    echo 4 >"$SK/origin/f"; signed other -C "$SK/origin" commit -qam "four, signed by someone else"
+    is "update-check: signed with another key" "$(sig)" "untrusted"
+    upd; rc=$?; refused && ok "update-run: an update signed with another key changes and runs nothing" || ko "update-run: another key's update changes and runs nothing (rc $rc)"
+    # the update brings its own list, with the other key in it: the installed one decides
+    cp "$SK/allowed" "$SK/origin/allowed_signers"; printf 'x %s\n' "$(cut -d' ' -f1,2 "$SK/other.pub")" >>"$SK/origin/allowed_signers"
+    G -C "$SK/origin" add -A; signed other -C "$SK/origin" commit -qm "five"
+    upd; rc=$?; refused && ok "update-run: a list of keys brought by the update does not count" || ko "update-run: a list of keys brought by the update does not count (rc $rc)"
+    # a good signature moved onto other content
+    raw=$(G -C "$SK/origin" cat-file commit "$before"); tree=$(G -C "$SK/origin" rev-parse 'HEAD^{tree}')
+    forged=$(printf 'tree %s\n%s\n' "$tree" "${raw#*$'\n'}" | G -C "$SK/origin" hash-object -t commit -w --stdin)
+    is "a signature copied onto other content" "$(bash "$V" "$SK/origin" "$forged" "$SK/allowed" 2>/dev/null | sed -n 's/^signature=//p')" "untrusted"
+    # an OpenPGP signature is never taken, whatever the user's keyring and configuration say
+    printf '#!/bin/sh\necho "[GNUPG:] GOODSIG 0 x" ; echo "[GNUPG:] VALIDSIG 0"; echo "[GNUPG:] TRUST_ULTIMATE"; exit 0\n' >"$SK/gpg"; chmod +x "$SK/gpg"
+    pgp=$(printf 'tree %s\nauthor t <t@t> 1 +0000\ncommitter t <t@t> 1 +0000\ngpgsig -----BEGIN PGP SIGNATURE-----\n \n x\n -----END PGP SIGNATURE-----\n\npgp\n' "$tree" | G -C "$SK/origin" hash-object -t commit -w --stdin)
+    G -C "$SK/origin" config gpg.program "$SK/gpg"
+    is "an OpenPGP signature the keyring accepts" "$(bash "$V" "$SK/origin" "$pgp" "$SK/allowed" 2>/dev/null | sed -n 's/^signature=//p')" "untrusted"
+    G -C "$SK/origin" config gpg.ssh.allowedSignersFile "$SK/origin/allowed_signers"
+    is "the clone's own git configuration cannot name another list" "$(vstate)" "untrusted"
+    # the tip is signed again: it vouches for what is below it
+    echo 6 >"$SK/origin/f"; signed owner -C "$SK/origin" commit -qam "six"
+    upd; rc=$?
+    [[ $rc == 0 && $(head_of clone) == "$(head_of origin)" ]] && ok "update-run: signed again by the owner: applied" || ko "update-run: signed again by the owner: applied (rc $rc)"
+    upd "" ; rc=$?; [[ $rc == 0 ]] && ok "update-run: without a revision it fetches and checks the branch" || ko "update-run: without a revision it fetches and checks the branch (rc $rc)"
+    # first install from the Settings page: cloned, checked, then installed
+    first() { : >"$INSTLOG"; bash "$S/update-run.sh" "$SK/$1" "$SK/origin" main "" "$SK/allowed" >"$SK/out" 2>&1; }
+    first new1; rc=$?; [[ $rc == 0 && -s $INSTLOG ]] && ok "update-run: no clone yet: cloned, checked, installed" || ko "update-run: no clone yet: cloned, checked, installed (rc $rc)"
+    echo 7 >"$SK/origin/f"; G -C "$SK/origin" commit -qam "seven, not signed"
+    first new2; rc=$?; [[ $rc != 0 && ! -s $INSTLOG ]] && ok "update-run: a clone that is not signed is not installed" || ko "update-run: a clone that is not signed is not installed (rc $rc)"
+    bash "$S/update-run.sh" "$SK/new3" "--upload-pack=touch $SK/pwned" main "" "$SK/allowed" >/dev/null 2>&1
+    check "an address that looks like an option is not one" test ! -e "$SK/pwned"
+    NOKEY="$TMP/nokey"; mkdir -p "$NOKEY"; for c in bash git sed cat grep dirname cut head tr env; do ln -sf "$(command -v $c)" "$NOKEY/$c"; done
+    is "ssh-keygen missing: said, never taken as good" "$(PATH="$NOKEY" bash "$V" "$SK/clone" HEAD "$SK/allowed" 2>/dev/null | sed -n 's/^signature=//p')" "error"
+    unset INSTLOG
+else
+    echo "  skip: ssh-keygen is needed"
+fi
+A="$S/allowed_signers"
+check "the repository has its list of keys (a missing one refuses every update)" test -r "$A"
+if grep -qE '^[^#[:space:]]' "$A"; then
+    check "the repository's own list has a key ssh-keygen reads, for git signatures only" bash -c "grep -v '^#' '$A' | grep -q 'namespaces=\"git\"' && grep -v '^#' '$A' | sed 's/^[^ ]* [^ ]* //' | ssh-keygen -lf - "
+    check "... and the README and docs show its fingerprint" bash -c "fp=\$(grep -v '^#' '$A' | sed 's/^[^ ]* [^ ]* //' | ssh-keygen -lf - | cut -d' ' -f2) && [[ -n \$fp ]] && for f in README.md README.pt-br.md docs/installation.md docs/instalacao.md; do grep -qF \"\$fp\" \"$ROOT/\$f\" || exit 1; done"
+else echo "  skip  no key in allowed_signers: a fork that does not sign"; fi
+
 echo "== perf-stream.sh / sysmon-stream.sh"
 out=$(timeout 4 bash "$S/perf-stream.sh" 1 2>&1 | head -n 6)
 is "one block: net, cpu, mem, gpu, self, end" "$(cut -f1 <<<"$out" | tr '\n' ' ')" "net cpu mem gpu self end "
@@ -260,6 +335,80 @@ else
     echo "  skip: flock is needed"
 fi
 
+echo "== hypr/scripts/sleep.sh (suspend / hibernate only once the session is locked)"
+SD="$TMP/sleepdir"; SB="$TMP/sleepbin"; mkdir -p "$SD" "$SB"
+cp "$ROOT/configs/.config/hypr/scripts/sleep.sh" "$SD/" 2>/dev/null
+# fakes: the compositor answers what $sh/locked says (no file: it does not answer); lock.sh does what $FAKE_LOCK says
+cat >"$SD/lock.sh" <<'SH'
+#!/usr/bin/env bash
+echo lock >>"$SLEEPLOG"
+case $FAKE_LOCK in
+    works) sleep 0.3; echo true >"$HOME/locked" ;;
+    marker) mkdir -p "$XDG_RUNTIME_DIR/monolith-lock"; exec 9>"$XDG_RUNTIME_DIR/monolith-lock/flock"; flock -n 9
+            : >"$XDG_RUNTIME_DIR/monolith-lock/secure"; sleep 2 ;;
+esac
+SH
+printf '#!/bin/sh\n[ "$*" = locked ] && cat "$HOME/locked" 2>/dev/null\n' >"$SB/hyprctl"
+printf '#!/bin/sh\necho "systemctl $*" >>"$SLEEPLOG"\nexit ${FAKE_SYSTEMCTL:-0}\n' >"$SB/systemctl"
+printf '#!/bin/sh\necho notify >>"$SLEEPLOG"\n' >"$SB/notify-send"
+printf '#!/bin/sh\nexit 1\n' >"$SB/pidof"
+chmod +x "$SB"/* "$SD"/*
+# srun <compositor's answer | -> <args...>: the log's lines joined, then the exit code
+srun() {
+    local h="$TMP/sleephome-$RANDOM" rc answer=$1; shift
+    mkdir -p "$h/run/monolith-lock"; chmod 700 "$h/run"; : >"$h/log"
+    [[ $answer == - ]] || echo "$answer" >"$h/locked"
+    [[ -n ${STALE:-} ]] && : >"$h/run/monolith-lock/secure"
+    env -i PATH="$SB:$PATH" HOME="$h" XDG_RUNTIME_DIR="$h/run" SLEEPLOG="$h/log" MONOLITH_LOCK_WAIT=10 FAKE_LOCK="${FAKE_LOCK:-}" \
+        FAKE_SYSTEMCTL="${FAKE_SYSTEMCTL:-0}" timeout 15 bash "$SD/sleep.sh" "$@" >/dev/null 2>&1; rc=$?
+    printf '%s rc=%s' "$(paste -sd, "$h/log")" "$rc"
+}
+is "already locked: suspends at once" "$(srun true suspend)" "systemctl suspend rc=0"
+is "unlocked: locks, waits for the compositor to say so, then suspends" "$(FAKE_LOCK=works srun false suspend)" "lock,systemctl suspend rc=0"
+is "the lock never comes up: no suspend, and a notification" "$(FAKE_LOCK=no srun false suspend)" "lock,notify rc=1"
+is "... except with --force (battery about to die)" "$(FAKE_LOCK=no srun false hibernate --force)" "lock,systemctl hibernate rc=0"
+is "the compositor does not answer: the lock's own marker counts" "$(FAKE_LOCK=marker srun - suspend)" "lock,systemctl suspend rc=0"
+is "... but not one left behind by a lock that died" "$(STALE=1 FAKE_LOCK=no srun - suspend)" "lock,notify rc=1"
+NOFLOCK="$TMP/noflock"; mkdir -p "$NOFLOCK"
+for c in timeout bash dirname seq sleep setsid cat jq env rm mkdir; do ln -sf "$(command -v "$c")" "$NOFLOCK/$c"; done
+h="$TMP/sleephome-noflock"; mkdir -p "$h/run/monolith-lock"; : >"$h/log"; : >"$h/run/monolith-lock/secure"; : >"$h/run/monolith-lock/flock"
+env -i PATH="$SB:$NOFLOCK" HOME="$h" XDG_RUNTIME_DIR="$h/run" SLEEPLOG="$h/log" MONOLITH_LOCK_WAIT=5 FAKE_LOCK=no bash "$SD/sleep.sh" suspend >/dev/null 2>&1
+is "... nor when flock is missing and cannot tell" "$(paste -sd, "$h/log")" "lock,notify"
+is "the system refuses to sleep: a notification" "$(FAKE_SYSTEMCTL=1 srun true suspend)" "systemctl suspend,notify rc=1"
+is "anything else is refused" "$(srun true poweroff)" " rc=2"
+direct=$(grep -rnE 'systemctl"?,? *"?(suspend|hibernate)' "$ROOT/configs" --include=*.qml --include=*.conf --include=*.lua)
+is "the shell, the lock screen and hypridle sleep through sleep.sh only" "$direct" ""
+check "the critical battery action is the only forced one" test "$(grep -rl -- 'sleepCommand.*--force' "$ROOT/configs/.config" | xargs -rn1 basename)" = Battery.qml
+
+echo "== hypr/scripts/idle.sh (keeps hypridle running: it locks the session before the computer sleeps)"
+IB="$TMP/idlebin"; mkdir -p "$IB"
+# the fake dies as many times as $FAKE_DIES says, then ends as asked (exit 0)
+cat >"$IB/hypridle" <<'SH'
+#!/usr/bin/env bash
+echo run >>"$HOME/log"
+(( $(wc -l <"$HOME/log") <= ${FAKE_DIES:-0} )) && exit 134
+[[ -n ${FAKE_STAY:-} ]] && exec sleep 30
+exit 0
+SH
+chmod +x "$IB/hypridle"
+irun() { env -i PATH="$IB:$PATH" HOME="$ih" MONOLITH_IDLE_PAUSE=0.05 "$@" timeout 10 bash "$ROOT/configs/.config/hypr/scripts/idle.sh" >/dev/null 2>&1; }
+ih="$TMP/idle1"; mkdir -p "$ih"; irun FAKE_DIES=2
+is "hypridle dies twice: it is started again each time" "$(wc -l <"$ih/log" 2>/dev/null)" "3"
+ih="$TMP/idle2"; mkdir -p "$ih"; irun FAKE_DIES=1000; rc=$?
+runs=$(wc -l <"$ih/log" 2>/dev/null || echo 0)
+(( rc != 124 && runs >= 3 && runs <= 10 )) && ok "it cannot start at all: gives up after a few tries" || ko "it cannot start at all: gives up after a few tries (rc $rc, $runs runs)"
+ih="$TMP/idle3"; mkdir -p "$ih"; irun FAKE_STAY=1 & ipid=$!
+sleep 0.6; pkill -TERM -P "$(pgrep -f "^bash $ROOT/configs/.config/hypr/scripts/idle.sh" | tail -n 1)" 2>/dev/null
+wait "$ipid" 2>/dev/null
+is "hypridle stopped on purpose (SIGTERM): it stays stopped" "$(wc -l <"$ih/log" 2>/dev/null)" "1"
+printf '#!/bin/sh\necho notify >>"$HOME/log"\n' >"$IB/notify-send"; chmod +x "$IB/notify-send"
+ih="$TMP/idle4"; mkdir -p "$ih"; irun FAKE_DIES=1000
+is "giving up is notified: from then on nothing locks before the computer sleeps" "$(tail -n 1 "$ih/log")" "notify"
+mv "$IB/hypridle" "$IB/off"; ih="$TMP/idle5"; mkdir -p "$ih"
+env -i PATH="$IB:$NOFLOCK" HOME="$ih" timeout 5 bash "$ROOT/configs/.config/hypr/scripts/idle.sh" >/dev/null 2>&1
+is "hypridle is not installed: notified at once, not tried again" "$(cat "$ih/log" 2>/dev/null)" "notify"
+check "autostart runs hypridle through it" grep -q '/.config/hypr/scripts/idle.sh"' "$ROOT/configs/.config/hypr/modules/autostart.lua"
+
 echo "== hypr/scripts/toggle-gsr.sh (recording without the shell; same pid file as the shell's recorder)"
 G="$ROOT/configs/.config/hypr/scripts/toggle-gsr.sh"
 GB="$TMP/gsrbin"; mkdir -p "$GB"
@@ -292,6 +441,19 @@ grun
 sleep 0.3
 check "run again: the recorder is stopped" bash -c "! kill -0 '$gpid' 2>/dev/null"
 check "... and both files are gone" bash -c "[[ ! -e '$gh/run/monolith-gsr.pid' && ! -e '$gh/run/monolith-gsr.info' ]]"
+
+# the number in an old pid file now belongs to another program: it is left alone and a recording starts
+# (python takes SIGINT back: a background job of a script ignores it)
+python3 -c 'import signal, time; signal.signal(signal.SIGINT, signal.SIG_DFL); time.sleep(30)' & opid=$!
+sleep 0.3
+echo "$opid" >"$gh/run/monolith-gsr.pid"; : >"$gh/log"
+grun
+check "a stale pid file (another program's number): that program is not interrupted" kill -0 "$opid"
+check "... and the recording starts" grep -q "^-w HDMI-A-1 " "$gh/log"
+kill "$opid" 2>/dev/null
+grun
+# (read as text: a real run with "-1" would signal every program of the user)
+check "what a pid file holds is checked before any signal" bash -c '! grep -qE "kill[^|]*\$\(cat" "$0"' "$G"
 
 echo "== hypr/scripts/clipboard.sh (stores copies for the clipboard history; fake cliphist, wl-paste, hyprctl)"
 C="$ROOT/configs/.config/hypr/scripts/clipboard.sh"

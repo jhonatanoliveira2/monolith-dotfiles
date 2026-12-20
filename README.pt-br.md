@@ -27,6 +27,54 @@ cd monolith-dotfiles && ./scripts/install.sh
 
 Seus arquivos passam por backup antes; `./scripts/restore.sh` desfaz. [Guia de instalação](docs/instalacao.md)
 
+As revisões são assinadas, e as atualizações pelas Configurações só são instaladas quando a assinatura confere. Chave:
+`SHA256:KviAKSJ9dv9g743GSgeU47sIuj4oxH+1iQBA4SwSErg` ([como conferir](docs/instalacao.md#assinatura))
+
+Conferir precisa do pacote `openssh`. Sem ele, Configurações > Atualização mostra o comando para instalá-lo e não atualiza nada.
+
+<details>
+<summary>Forks: trocar ou remover a chave de assinatura</summary>
+<br>
+
+Um fork vem com a chave deste projeto, então Configurações > Atualização recusa commits que não foram assinados com ela.
+As chaves confiáveis ficam em [`allowed_signers`](configs/.config/quickshell/scripts/allowed_signers).
+
+**Usar a sua chave**
+
+1. Crie uma chave e configure o Git, no seu clone, para assinar com ela:
+
+   ```bash
+   ssh-keygen -t ed25519 -f ~/.ssh/my-signing-key
+   git config gpg.format ssh
+   git config user.signingkey ~/.ssh/my-signing-key.pub
+   git config commit.gpgsign true
+   cat ~/.ssh/my-signing-key.pub
+   ```
+
+2. No `allowed_signers`, troque a última linha por um nome sem espaços e as duas primeiras partes do que o `cat` mostrou:
+
+   ```
+   meu-fork namespaces="git" ssh-ed25519 AAAA...
+   ```
+
+3. Coloque a impressão digital da sua chave (`ssh-keygen -lf ~/.ssh/my-signing-key.pub`) nos READMEs e guias de instalação e faça o commit.
+4. Rode `./scripts/install.sh` uma vez em cada computador que já tem o shell. O botão recusaria essa mudança, porque a
+   chave instalada ali ainda é a antiga.
+
+Guarde uma cópia da chave privada (`~/.ssh/my-signing-key`) e nunca a publique. Sem ela, não dá para assinar atualizações.
+
+**Remover a chave**
+
+Apague só a última linha do `allowed_signers`, faça o commit e rode `./scripts/install.sh` uma vez. As atualizações
+passam a ser instaladas sem conferir quem as publicou. Não apague o arquivo: sem ele, as atualizações são recusadas.
+
+**Trocar uma chave que já está em uso**
+
+Adicione a chave nova em outra linha, faça o commit assinado com a chave **antiga** e publique. Só remova a linha antiga
+depois que as pessoas tiverem atualizado.
+
+</details>
+
 **NixOS**, pela ISO de instalação:
 
 ```bash

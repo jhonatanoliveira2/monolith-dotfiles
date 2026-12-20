@@ -20,6 +20,7 @@ DashCard {
         anchors.centerIn: parent
         spacing: 6
         Text {
+            textFormat: Text.PlainText
             anchors.horizontalCenter: parent.horizontalCenter
             text: card.has ? Weather.glyph : Theme.g(0xf0590)
             color: card.has ? Theme.white : Theme.grayDark

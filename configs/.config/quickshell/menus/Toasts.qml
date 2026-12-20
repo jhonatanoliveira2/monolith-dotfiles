@@ -136,9 +136,9 @@ PanelWindow {
                         Txt { width: parent.width; text: modelData.summary; color: Theme.foreground; font.family: Theme.fontSans }
                         Txt {
                             visible: modelData.body !== ""
-                            width: parent.width; text: modelData.body; font.bold: false; font.pixelSize: 12; font.family: Theme.fontSans
+                            width: parent.width; text: Notifs.safeBody(modelData.body); font.bold: false; font.pixelSize: 12; font.family: Theme.fontSans
                             textFormat: Text.StyledText; wrapMode: Text.Wrap; maximumLineCount: 3; elide: Text.ElideRight
-                            onLinkActivated: link => Qt.openUrlExternally(link)
+                            onLinkActivated: link => Notifs.openLink(link)
                         }
                         Flow {
                             visible: toast.buttons.length > 0

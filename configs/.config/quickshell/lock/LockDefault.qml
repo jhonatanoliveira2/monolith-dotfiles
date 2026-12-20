@@ -42,6 +42,7 @@ Item {
         spacing: 0
 
         Text {
+            textFormat: Text.PlainText
             anchors.horizontalCenter: parent.horizontalCenter
             text: Qt.formatTime(skin.now, Settings.clock24 === false ? "h:mm" : "HH:mm")
             color: Theme.white
@@ -50,6 +51,7 @@ Item {
             font.features: ({ "tnum": 1 })
         }
         Text {
+            textFormat: Text.PlainText
             anchors.horizontalCenter: parent.horizontalCenter
             topPadding: 2
             text: Dash.dateLine(skin.now, skin.lang)
@@ -67,6 +69,7 @@ Item {
             source: Profile.avatar; initial: Profile.initial
         }
         Text {
+            textFormat: Text.PlainText
             visible: skin.primary
             anchors.horizontalCenter: parent.horizontalCenter
             topPadding: Settings.profileOnLock ? 14 : 0
@@ -102,6 +105,7 @@ Item {
             anchors.centerIn: parent
             spacing: 10
             Text {
+                textFormat: Text.PlainText
                 text: chip.glyph; anchors.verticalCenter: parent.verticalCenter
                 color: chip.action && glyphMouse.containsMouse ? Theme.white : Theme.grayLight
                 font.family: "JetBrainsMono Nerd Font"; font.pixelSize: 15
@@ -109,6 +113,7 @@ Item {
                             cursorShape: Qt.PointingHandCursor; onClicked: chip.activated() }
             }
             Text {
+                textFormat: Text.PlainText
                 text: chip.text; anchors.verticalCenter: parent.verticalCenter
                 color: Theme.grayLight
                 font.family: Theme.font; font.pixelSize: 13
@@ -152,7 +157,7 @@ Item {
         opacity: skin.t
         anchors { right: parent.right; bottom: parent.bottom; rightMargin: 72; bottomMargin: 48 }
         spacing: 10
-        PowerButton { icon: Theme.glyph.sleep; label: skin.en ? "Sleep" : "Suspender"; onActivated: Quickshell.execDetached(["systemctl", "suspend"]) }
+        PowerButton { icon: Theme.glyph.sleep; label: skin.en ? "Sleep" : "Suspender"; onActivated: Quickshell.execDetached(Config.sleepCommand.concat(["suspend"])) }
         PowerButton { icon: Theme.glyph.reboot; label: skin.en ? "Restart" : "Reiniciar"; confirm: true; onActivated: Quickshell.execDetached(["systemctl", "reboot"]) }
         PowerButton { icon: Theme.glyph.power; label: skin.en ? "Power off" : "Desligar"; confirm: true; onActivated: Quickshell.execDetached(["systemctl", "poweroff"]) }
     }

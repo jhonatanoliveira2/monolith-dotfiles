@@ -31,6 +31,7 @@ Item {
     }
 
     component Label: Text {
+        textFormat: Text.PlainText
         color: Nothing.dim
         font.family: Theme.font; font.pixelSize: 10
         font.capitalization: Font.AllUppercase
@@ -52,6 +53,7 @@ Item {
         Behavior on color { ColorAnimation { duration: Theme.dur(110) } }
         Behavior on opacity { NumberAnimation { duration: Theme.dur(110) } }
         Text {
+            textFormat: Text.PlainText
             id: pillText
             anchors.centerIn: parent
             text: pill.label
@@ -185,6 +187,7 @@ Item {
                         }
                     }
                     Text {
+                        textFormat: Text.PlainText
                         anchors { left: parent.left; leftMargin: 22; right: parent.right; rightMargin: 22; verticalCenter: parent.verticalCenter }
                         visible: s.d !== null && !s.d.masked && s.d.text !== ""
                         text: s.d ? s.d.text : ""

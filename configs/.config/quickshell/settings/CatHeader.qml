@@ -24,6 +24,7 @@ Item {
         Repeater { model: 3; delegate: Led { required property int index; width: 4; height: 4; lit: index > 0 } }
     }
     Text {
+        textFormat: Text.PlainText
         anchors { left: accent.right; leftMargin: 10; verticalCenter: accent.verticalCenter }
         text: root.text
         color: Theme.white

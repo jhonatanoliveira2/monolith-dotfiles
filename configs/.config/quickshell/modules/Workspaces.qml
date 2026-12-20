@@ -82,6 +82,7 @@ Item {
         radius: root.thick / 2
         color: BarTheme.foreground
         Text {
+            textFormat: Text.PlainText
             anchors.centerIn: parent
             text: root.activeId
             color: BarTheme.onForeground
@@ -127,6 +128,7 @@ Item {
                         NumberAnimation { to: 1; duration: 500 }
                     }
                     Text {
+                        textFormat: Text.PlainText
                         anchors.centerIn: parent
                         visible: ma.containsMouse
                         text: slot.modelData

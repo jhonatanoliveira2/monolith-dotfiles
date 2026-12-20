@@ -1,0 +1,5 @@
+# Keys whose signature makes a revision of this repository trusted (git's allowedSignersFile format).
+# Settings > Update and the installer check new commits against the INSTALLED copy of this file, never against the
+# copy an update brings. To change keys, commit the new list signed with a key of the current one.
+# A fork signs with its own key and puts it here, or removes the lines below: nothing is checked then.
+monolith-dotfiles namespaces="git" ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIK/U3Pz3iJbnM1rwzU64Scd0kBkNz//ObpPmxRTJzinX

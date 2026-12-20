@@ -206,6 +206,7 @@ FloatingWindow {
             width: timeText.implicitWidth; height: timeText.implicitHeight + dateText.implicitHeight + 6
             opacity: win.ui * (1 - win.flare)
             Text {
+                textFormat: Text.PlainText
                 id: timeGlow
                 anchors.horizontalCenter: parent.horizontalCenter
                 text: clock.time
@@ -220,6 +221,7 @@ FloatingWindow {
                 opacity: 0.55
             }
             Text {
+                textFormat: Text.PlainText
                 id: timeText
                 anchors.horizontalCenter: parent.horizontalCenter
                 text: clock.time
@@ -229,6 +231,7 @@ FloatingWindow {
                 font.weight: Theme.dotClock ? Font.Black : Font.Light
             }
             Text {
+                textFormat: Text.PlainText
                 id: dateText
                 anchors.horizontalCenter: parent.horizontalCenter
                 anchors.top: timeText.bottom; anchors.topMargin: 6
@@ -254,6 +257,7 @@ FloatingWindow {
                 width: parent.width; height: 26
                 readonly property bool many: win.greeter.users.length + (win.cfg.allowOtherUsers !== false ? 1 : 0) > 1
                 Text {
+                    textFormat: Text.PlainText
                     anchors.left: parent.left; anchors.verticalCenter: parent.verticalCenter
                     visible: parent.many
                     text: Theme.glyph.left
@@ -262,6 +266,7 @@ FloatingWindow {
                     MouseArea { id: prevUser; anchors.fill: parent; anchors.margins: -8; hoverEnabled: true; onClicked: win.greeter.cycleUser(-1) }
                 }
                 Text {
+                    textFormat: Text.PlainText
                     anchors.right: parent.right; anchors.verticalCenter: parent.verticalCenter
                     visible: parent.many
                     text: Theme.glyph.right
@@ -270,6 +275,7 @@ FloatingWindow {
                     MouseArea { id: nextUser; anchors.fill: parent; anchors.margins: -8; hoverEnabled: true; onClicked: win.greeter.cycleUser(1) }
                 }
                 Text {
+                    textFormat: Text.PlainText
                     anchors.centerIn: parent
                     visible: !win.greeter.customUser
                     width: parent.width - 60; horizontalAlignment: Text.AlignHCenter; elide: Text.ElideRight
@@ -288,6 +294,7 @@ FloatingWindow {
                     onTextEdited: win.greeter.typedUser = text
                     onAccepted: field.forceActiveFocus()
                     Text {
+                        textFormat: Text.PlainText
                         anchors.centerIn: parent; visible: !parent.text
                         text: win.greeter.tr("USUÁRIO", "USER"); color: Theme.grayDark
                         font.family: Theme.font; font.pixelSize: Theme.small; font.letterSpacing: 3
@@ -319,6 +326,7 @@ FloatingWindow {
                         else if ((event.modifiers & Qt.ControlModifier) && event.key === Qt.Key_Right) { win.greeter.cycleSession(1); event.accepted = true }
                     }
                     Text {
+                        textFormat: Text.PlainText
                         anchors.centerIn: parent
                         visible: !parent.text
                         text: { const t = win.greeter.awaiting ? win.greeter.prompt : win.greeter.busy ? "…" : win.greeter.tr("senha", "password"); return Theme.nothing ? t.toUpperCase() : t }
@@ -369,6 +377,7 @@ FloatingWindow {
 
             // PAM messages, caps lock
             Text {
+                textFormat: Text.PlainText
                 width: parent.width
                 horizontalAlignment: Text.AlignHCenter; wrapMode: Text.Wrap
                 font.family: Theme.font; font.pixelSize: Theme.small; font.bold: win.greeter.messageError
@@ -390,6 +399,7 @@ FloatingWindow {
 
         // ── footer: session in the middle, host / keyboard left, power right ──
         Text {
+            textFormat: Text.PlainText
             id: sessionText
             anchors.horizontalCenter: parent.horizontalCenter
             anchors.bottom: parent.bottom; anchors.bottomMargin: 26
@@ -408,6 +418,7 @@ FloatingWindow {
             }
         }
         Text {
+            textFormat: Text.PlainText
             anchors { left: parent.left; bottom: parent.bottom; leftMargin: 28; bottomMargin: 26 }
             opacity: win.ui * (1 - win.flare)
             color: Theme.grayDark
@@ -438,6 +449,7 @@ FloatingWindow {
                         Behavior on opacity { NumberAnimation { duration: Theme.dur(150) } }
                     }
                     Text {
+                        textFormat: Text.PlainText
                         anchors.centerIn: parent
                         text: pb.armed ? "?" : pb.modelData.glyph
                         color: pm.containsMouse || pb.armed ? Theme.white : Theme.grayMid
@@ -455,6 +467,7 @@ FloatingWindow {
                         }
                     }
                     Text {
+                        textFormat: Text.PlainText
                         anchors.bottom: parent.top; anchors.horizontalCenter: parent.horizontalCenter
                         visible: pm.containsMouse
                         text: pb.armed ? win.greeter.tr("clique de novo", "click again") : pb.modelData.tip

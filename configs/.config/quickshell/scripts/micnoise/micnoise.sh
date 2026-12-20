@@ -9,7 +9,7 @@
 #   micnoise.sh remove <id>      remove it
 #   micnoise.sh build-speex      compile speex_ladspa.c into ~/.local/lib/ladspa (no root)
 #
-# Engines: rnnoise deepfilter deepfilterplus dpdfnet webrtc speex noiserepellent altdenoiser. Official repositories
+# Engines: rnnoise deepfilter deepfilterplus dpdfnet webrtc speex noiserepellent. Official repositories
 # and the projects' own builds only; nothing is downloaded or compiled unless asked.
 set -u
 here=$(cd "$(dirname "$0")" && pwd)
@@ -17,8 +17,6 @@ user=${USER:-$(id -un)}
 home=${HOME:-/tmp}
 local_ladspa=$home/.local/lib/ladspa
 speex_lib=$local_ladspa/libmonolith_speex_ladspa.so
-alt_version=1.0.3
-alt_url=https://github.com/Altinus/Alt-Denoiser/releases/download/v$alt_version/Alt-Denoiser-linux.zip
 
 ladspa_dirs() {
     local IFS=:
@@ -76,7 +74,6 @@ detect() {
     p=$(find_webrtc) && out webrtc "$p" ""
     p=$(find_ladspa libmonolith_speex_ladspa.so) && out speex "$p" ""
     p=$(find_lv2 nrepellent.lv2) && out noiserepellent "$p" "" "$p/nrepellent.lv2/nrepellent-adaptive.so"
-    p=$(find_lv2 "Alt Denoiser.lv2") && out altdenoiser "$p" "" "$p/Alt Denoiser.lv2/libAlt Denoiser.so"
     printf 'pm\t%s\n' "$(pm)"
     printf 'aur\t%s\n' "$(aur)"
     { command -v cc >/dev/null || command -v gcc >/dev/null; } && [ -f /usr/include/speex/speex_preprocess.h ] && printf 'cc\t1\n' || printf 'cc\t0\n'
@@ -115,23 +112,6 @@ build_speex() {
     echo "built: $speex_lib"
 }
 
-alt_install() {
-    local dir=$home/.lv2 cache=${XDG_CACHE_HOME:-$home/.cache}/monolith/alt-denoiser tmp
-    mkdir -p "$cache" "$dir" || return 1
-    tmp=$(mktemp -d "$cache/x.XXXXXX") || return 1
-    say "Downloading Alt-Denoiser $alt_version (official GitHub release, ~125 MB, GPL-3.0)"
-    curl -fL --progress-bar -o "$tmp/alt.zip" "$alt_url" || { rm -rf "$tmp"; return 1; }
-    mkdir -p "$tmp/x"
-    if command -v bsdtar >/dev/null; then bsdtar -xf "$tmp/alt.zip" -C "$tmp/x"
-    elif command -v unzip >/dev/null; then unzip -q "$tmp/alt.zip" -d "$tmp/x"
-    else python3 -I -m zipfile -e "$tmp/alt.zip" "$tmp/x"; fi || { rm -rf "$tmp"; return 1; }
-    local b; b=$(find "$tmp/x" -maxdepth 4 -type d -name 'Alt Denoiser.lv2' | head -n1)
-    [ -n "$b" ] && [ -f "$b/manifest.ttl" ] || { say "No LV2 bundle in the archive."; rm -rf "$tmp"; return 1; }
-    rm -rf "$dir/Alt Denoiser.lv2" && mv "$b" "$dir/" && chmod -R u+rwX,go+rX "$dir/Alt Denoiser.lv2"
-    rm -rf "$tmp"
-    echo "installed: $dir/Alt Denoiser.lv2 (only the LV2 bundle is kept)"
-}
-
 install() {
     local id=$1 h
     case $(pm) in
@@ -141,7 +121,6 @@ install() {
                 deepfilter) nix_hint "programs.monolith.micNoise.deepfilternet = true;   # nixpkgs deepfilternet (LADSPA)" ;;
                 speex) nix_hint "programs.monolith.micNoise.speex = true;   # builds speex_ladspa.c against speexdsp" ;;
                 webrtc) nix_hint "WebRTC comes with PipeWire (services.pipewire.enable); nothing to add." ;;
-                altdenoiser) alt_install ;;
                 dpdfnet) nix_hint "DPDFNet is not in nixpkgs. HushMic's own flake: github:Fovty/hushmic-nix" ;;
                 *) nix_hint "This plugin is not packaged for NixOS in a version PipeWire can drive." ;;
             esac ;;
@@ -160,13 +139,11 @@ install() {
                 webrtc) pac_install pipewire-audio ;;
                 noiserepellent) pac_install noise-repellent ;;
                 speex) { [ -f /usr/include/speex/speex_preprocess.h ] && command -v cc >/dev/null; } || pac_install speexdsp gcc; build_speex ;;
-                altdenoiser) alt_install ;;
                 *) echo "unknown engine: $id" >&2; return 2 ;;
             esac ;;
         *)
             case $id in
                 speex) build_speex ;;
-                altdenoiser) alt_install ;;
                 *) say "Install it with your distribution's package manager:"
                    printf '  rnnoise: noise-suppression-for-voice   deepfilter: deepfilternet (LADSPA)   dpdfnet: hushmic (hushmic.org)\n  noiserepellent: noise-repellent   webrtc: PipeWire built with webrtc-audio-processing\n' ;;
             esac ;;
@@ -177,7 +154,6 @@ remove() {
     local id=$1
     case $id in
         speex) rm -f "$speex_lib" && echo "removed: $speex_lib"; return ;;
-        altdenoiser) rm -rf "$home/.lv2/Alt Denoiser.lv2" && echo "removed: $home/.lv2/Alt Denoiser.lv2"; return ;;
         webrtc) say "WebRTC is part of PipeWire (pipewire-audio) and is not removed from here."; return ;;
     esac
     [ "$(pm)" = pacman ] || { say "Remove it with your package manager (or from your NixOS configuration)."; return; }

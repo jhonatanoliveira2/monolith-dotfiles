@@ -358,20 +358,22 @@ Singleton {
         working = w
     }
     // the saved profile's password is written through nmcli's editor on stdin (never argv), then the network is
-    // brought up with it; when that fails, the old password (read first) is put back, so a typo loses nothing
+    // brought up with it; when that fails, the old password (read first) is put back, so a typo loses nothing.
+    // An old password that cannot be read (polkit refused, NetworkManager away) could not be put back: no change
     function changeSavedPassword(uuid, password) {
         if (working[uuid] || !validPsk(password)) return
         message = ""
         setWorking(uuid, "password")
         const end = () => { root.setWorking(uuid, ""); root.readProfiles() }
         readPsk(uuid, (okOld, old) => {
+            if (!okOld) { root.message = Strings.t("netPskFail"); end(); return }
             root.writePsk(uuid, password, ok => {
                 if (!ok) { root.message = Strings.t("netOpFail"); end(); return }
                 Jobs.run("net", ["nmcli", "--wait", "30", "connection", "up", "uuid", uuid], { timeout: 60000 }, (up, out, err) => {
                     if (up) { end(); return }
                     const e = root.clean(err) || root.clean(out) || "nmcli"
                     root.message = Strings.t("netFail") + ": " + (/secret|auth|psk|key/i.test(e) ? Strings.t("netAuth") : e)
-                    if (okOld && root.validPsk(old)) root.writePsk(uuid, old, () => end())
+                    if (root.validPsk(old)) root.writePsk(uuid, old, back => { if (!back) root.message += "  ·  " + Strings.t("netPskLost"); end() })
                     else end()
                 })
             })

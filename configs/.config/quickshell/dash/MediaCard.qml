@@ -27,6 +27,7 @@ DashCard {
             text: (card.en ? "Now playing" : "Tocando") + (Media.player && Media.player.identity ? " · " + Media.player.identity : "")
         }
         Text {
+            textFormat: Text.PlainText
             width: parent.width
             text: Media.title
             color: Theme.white
@@ -34,6 +35,7 @@ DashCard {
             elide: Text.ElideRight
         }
         Text {
+            textFormat: Text.PlainText
             width: parent.width
             visible: text !== ""
             text: Media.artist
@@ -47,6 +49,7 @@ DashCard {
         Row {
             spacing: 18
             component Ctl: Text {
+                textFormat: Text.PlainText
                 id: ctl
                 signal activated()
                 color: hov.containsMouse ? Theme.white : Theme.grayLight
@@ -60,6 +63,7 @@ DashCard {
                 color: Theme.nothing ? Nothing.alert : Theme.accent
                 opacity: pp.pressed ? 0.7 : 1
                 Text {
+                    textFormat: Text.PlainText
                     anchors.centerIn: parent
                     anchors.horizontalCenterOffset: Media.playing ? 0 : 2
                     text: Media.playing ? Theme.glyph.pause : Theme.glyph.play

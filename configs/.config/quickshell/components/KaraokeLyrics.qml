@@ -189,6 +189,7 @@ Item {
                             : row.dist < 0 ? 1 : 0
                         width: base.implicitWidth; height: base.implicitHeight
                         Text {
+                            textFormat: Text.PlainText
                             id: base
                             text: word.modelData.s
                             color: Qt.alpha(Theme.white, 0.34)
@@ -198,6 +199,7 @@ Item {
                             width: base.implicitWidth * word.f; height: parent.height
                             clip: true
                             Text {
+                                textFormat: Text.PlainText
                                 text: word.modelData.s
                                 color: Theme.white
                                 font: base.font

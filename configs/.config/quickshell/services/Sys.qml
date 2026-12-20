@@ -266,7 +266,9 @@ Singleton {
     function run(cmd) { Quickshell.execDetached(cmd) }
     function lock() { run(Config.lockCommand) }
     function logout() { run(Config.logoutCommand) }
-    function suspend() { run(["systemctl", "suspend"]) }
+    // locked first, and only then asleep (hypr/scripts/sleep.sh)
+    function suspend() { run(Config.sleepCommand.concat(["suspend"])) }
+    function hibernate() { run(Config.sleepCommand.concat(["hibernate"])) }
     function reboot() { run(["systemctl", "reboot"]) }
     function poweroff() { run(["systemctl", "poweroff"]) }
     function reloadHyprland() { run(["hyprctl", "reload"]) }

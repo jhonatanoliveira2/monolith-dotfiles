@@ -239,6 +239,7 @@ step_preflight() {
         exit 2
     fi
     ui_ok "$(t preflight.configs "${#MANAGED[@]}")"
+    signature_report
 
     # refuse to write through symlinked directories unless explicitly allowed
     local rel link
@@ -261,6 +262,32 @@ step_preflight() {
         acquire_lock || die "$(t common.locked)" 1
     fi
     ui_ok "$(t preflight.log "$(short_path "$LOG_FILE")")"
+}
+
+# Is this copy of the repository signed (verify-commit.sh)? Checked with the keys of the installed shell; on a first
+# installation only the repository's own list is there, so the fingerprint is shown to be compared with the README's.
+# Settings > Update refuses what is not signed; here, where you ran the script yourself, it is said and (with a
+# wrong signature, when someone is there to answer) asked.
+signature_report() {
+    local scripts="$MONOLITH_ROOT/configs/.config/quickshell/scripts" out state signer list
+    list="$TARGET_HOME/.config/quickshell/scripts/allowed_signers"
+    [[ -r $list ]] || list="$scripts/allowed_signers"
+    if [[ ! -e $MONOLITH_ROOT/.git ]] || ! command -v git >/dev/null 2>&1; then ui_info "$(t signature.no_git)"; return 0; fi
+    out=$(bash "$scripts/verify-commit.sh" "$MONOLITH_ROOT" HEAD "$list" 2>/dev/null) || true
+    state=$(sed -n 's/^signature=//p' <<<"$out"); signer=$(sed -n 's/^\(signer\|reason\)=//p' <<<"$out")
+    log INFO "signature: ${state:-none} $signer"
+    case $state in
+        good)
+            ui_ok "$(t signature.good "$signer")"
+            if [[ -n $(git -C "$MONOLITH_ROOT" status --porcelain --untracked-files=normal 2>/dev/null) ]]; then ui_dim "$(t signature.dirty)"; fi ;;
+        off) ui_info "$(t signature.off)" ;;
+        unsigned) ui_warn "$(t signature.unsigned)" ;;
+        untrusted)
+            warn_later "$(t signature.untrusted)"
+            ui_warn "$(t signature.untrusted)"
+            if (( ! OPT_YES && ! OPT_DRY )); then ui_confirm "$(t signature.continue)" n || die "$(t signature.stopped)" 4; fi ;;
+        *) ui_warn "$(t signature.error "${signer:-verify-commit.sh}")" ;;
+    esac
 }
 
 step_dependency_report() {

@@ -237,7 +237,8 @@ echo "== microphone noise suppression (every engine, with and without the equali
 new_home
 run_harness services MONOLITH_TEST=micfx
 check "chains built without QML errors" no_qml_errors
-[[ $(result micfx) == "$(printf 'ok,%.0s' $(seq 15))ok missing=true broken=true params=true" ]] && ok "links, ports, live controls, WebRTC before the filter-chain, unit environment; a missing or broken plugin is left out; settings kept" || ko "noise suppression chains [$(result micfx)]"
+[[ $(result micfx) == "$(printf 'ok,%.0s' $(seq 13))ok missing=true broken=true params=true" ]] && ok "links, ports, live controls, WebRTC before the filter-chain, unit environment; a missing or broken plugin is left out; settings kept" || ko "noise suppression chains [$(result micfx)]"
+[[ $(result micfxGone) == rnnoise/true ]] && ok "a saved engine that no longer exists falls back to RNNoise" || ko "a saved engine that no longer exists falls back to RNNoise [$(result micfxGone)]"
 
 echo "== microphone chain unit (FxChain with an engine environment, stub systemctl / pactl / pipewire)"
 new_home
@@ -389,7 +390,7 @@ new_home
 mkdir -p "$HOME_DIR/.local/state/quickshell-monolith"
 printf '{"captureDir":"~/Shots/","recordDir":"/srv/rec"}' >"$HOME_DIR/.local/state/quickshell-monolith/settings.json"
 # the fake recorder takes SIGINT back (a background job of a script ignores it; gpu-screen-recorder does not)
-rec_prep() { python3 -c 'import signal, time; signal.signal(signal.SIGINT, signal.SIG_DFL); time.sleep(30)' & echo $! >"$1/monolith-gsr.pid"; printf '1700000000000\t/x/v.mp4\n' >"$1/monolith-gsr.info"; echo $! >"$TMP/rec.pid"; }
+rec_prep() { bash -c 'exec -a gpu-screen-recorder python3 -c "$0"' 'import signal, time; signal.signal(signal.SIGINT, signal.SIG_DFL); time.sleep(30)' & echo $! >"$1/monolith-gsr.pid"; printf '1700000000000\t/x/v.mp4\n' >"$1/monolith-gsr.info"; echo $! >"$TMP/rec.pid"; }
 RUN_PREP=rec_prep run_harness capture MONOLITH_TEST_STOP=1
 [[ $(result pictures) == "$HOME_DIR/Shots" && $(result videos) == /srv/rec ]] && ok "folders: the settings win (~ expanded, trailing / dropped)" || ko "folders: the settings win [$(result pictures) $(result videos)]"
 [[ $(result recording) == true && $(result recFile) == /x/v.mp4 && $(result recSince) == 1700000000000 ]] && ok "a recorder already running (pid file, from toggle-gsr.sh too) is picked up with its file and start" || ko "a running recorder is picked up [$(result recording) $(result recFile) $(result recSince)]"
@@ -398,6 +399,14 @@ rec_gone() { ! kill -0 "$(cat "$TMP/rec.pid")" 2>/dev/null; }
 sleep 0.5
 check "stopping interrupts the recorder" rec_gone
 kill "$(cat "$TMP/rec.pid")" 2>/dev/null || true
+# the recorder died without cleaning up and its number now belongs to another program
+new_home
+stale_prep() { python3 -c 'import signal, time; signal.signal(signal.SIGINT, signal.SIG_DFL); time.sleep(30)' & echo $! >"$1/monolith-gsr.pid"; echo $! >"$TMP/other.pid"; printf '1700000000000\t/x/v.mp4\n' >"$1/monolith-gsr.info"; }
+RUN_PREP=stale_prep run_harness capture MONOLITH_TEST_STOP=always
+[[ $(result recording) == false ]] && ok "a pid file whose number belongs to another program: not recording" || ko "a pid file whose number belongs to another program: not recording"
+sleep 0.3
+check "... and stopping does not interrupt that program" kill -0 "$(cat "$TMP/other.pid")"
+kill "$(cat "$TMP/other.pid")" 2>/dev/null || true
 
 echo "== clipboard: helpers (clip/clip.js), the service with a fake cliphist (tests/fake-cliphist.py)"
 new_home
@@ -699,13 +708,15 @@ args="$*"
 case $args in
     *"connection edit uuid "*) printf 'edit %s <%s>\n' "${args##* }" "$(tr '\n' '|')" >>"$NMLOG" ;;
     *"802-11-wireless-security.psk connection show uuid slow-uuid") echo "show $args" >>"$NMLOG"; sleep 0.3; echo 'late:secret' ;;
+    *"802-11-wireless-security.psk connection show uuid locked-uuid") echo "Error: not authorized" >&2; exit 1 ;;
     *"802-11-wireless-security.psk connection show uuid "*) echo "show $args" >>"$NMLOG"; echo 'old pass\1' ;;
     *"connection up uuid bad-uuid") echo "up bad-uuid" >>"$NMLOG"; echo "Error: Connection activation failed: Secrets were required, but not provided" >&2; exit 4 ;;
     *"connection up uuid "*) echo "up ${args##* }" >>"$NMLOG" ;;
     *) echo "other $args" >>"$NMLOG" ;;
 esac
 SH
-chmod +x "$NMBIN/nmcli"
+printf '#!/bin/sh\nexit 7\n' >"$NMBIN/curl"                 # Settings > Update asks GitHub: no network here
+chmod +x "$NMBIN"/*
 run_harness ui PATH="$NMBIN:$PATH" NMLOG="$NMLOG"
 check "ui: loads without QML errors" no_qml_errors
 uexpect() { [[ $(result "$1") == "$2" ]] && ok "ui: $3" || ko "ui: $3 (got '$(result "$1")', want '$2')"; }
@@ -718,16 +729,77 @@ check "ui: a saved network's new password is written in place, through the edito
 check "ui: ... then the network is brought up with it" grep -qx 'up ok-uuid' "$NMLOG"
 [[ $(grep bad-uuid "$NMLOG" | tail -n 1) == 'edit bad-uuid <set 802-11-wireless-security.psk old pass\1|save persistent|quit|>' ]] &&
     ok "ui: a refused new password: the old one is put back" || ko "ui: a refused new password: the old one is put back ($(grep bad-uuid "$NMLOG" | tr '\n' ';'))"
+check "ui: the old password cannot be read (polkit refused): the new one is not written over it" bash -c "! grep -q 'edit locked-uuid' '$NMLOG'"
+uexpect pskLocked "said/free" "... and the menu says the change did not happen"
 check "ui: changing a password never deletes the profile" bash -c "! grep -q delete '$NMLOG'"
 check "ui: saved passwords are read unescaped" grep -q -- '-s --escape no -g 802-11-wireless-security.psk connection show uuid slow-uuid' "$NMLOG"
 uexpect pskStale '""/' "a saved password that arrives after it was hidden stays hidden"
 uexpect pins "123456|abremove0011|0123456789abcdef" "a pairing PIN / passkey reaches the agent as one line of letters and digits (no second command)"
 uexpect kinds "Headphones,Headphones,Speaker,Keyboard,Mouse,Gamepad,Phone,Computer,Camera,Printer,Other" "BlueZ icon names map to device types"
+uexpect sig_good "allowed/calm/This update is signed" "Settings > Update: a signed update says so"
+uexpect sig_unsigned "refused/warns/This update is not signed" "... one without a signature warns and has no button"
+uexpect sig_untrusted "refused/warns/The signature of this update is not valid" "... one signed with another key as well"
+uexpect sig_silent "refused/warns/The signature could not be checked" "... a check that answered nothing is not a pass"
+uexpect sig_off "allowed/calm/Signatures are not checked here" "... a copy without keys says that nothing is checked"
+uexpect sig_goodNow "allowed/calm/The latest version is signed" "... with nothing to install it speaks of the latest version"
+uexpect sig_unsignedNow "refused/calm/The latest version is not signed" "... and does not raise an alarm over a version that is already there"
+uexpect sig_detached "allowed/calm/This copy is not on a branch" "... a clone outside a branch is not blamed on the repository"
+uexpect sig_unknown "refused/warns/This update is not signed" "... how far behind is unknown: never said to be nothing to install"
+uexpect sigTexts_en "12/12/false" "... every state has its own title and explanation in English"
+uexpect sigTexts_pt "12/12/false" "... and in Portuguese"
+uexpect sigFacts "me,SHA256:abc,0123456" "... who signed, with which key, which version"
+uexpect sigExplainNix "upSigWhat1,upSigWhatNix,upSigWhat4/true" "... on NixOS, where nothing is checked, it does not promise that a wrong signature stops the update"
+uexpect sigHint true "... without ssh-keygen it says which package to install"
 uexpect skins "true/true" "both skins of the authentication dialog load"
 uexpect exited "1/1" "each skin reports once that its exit animation ended"
 uexpect authUp "true/true" "the authentication window comes up with a request waiting for a response"
 uexpect authPrompt "true/Verification code" "PAM's standard password prompt is shown in the shell's language, any other prompt as it came"
 uexpect authEnded "false/false/true" "a request that ends while the dialog is up (caller gone) keeps its last message, reads nothing from the null flow"
+
+echo "== text from outside, Bluetooth prompts, event streams (tests/qml/safety.qml)"
+new_home
+run_harness safety MONOLITH_BT_AGENT=0
+check "safety: loads without QML errors" no_qml_errors
+sexpect() { [[ $(result "$1") == "$2" ]] && ok "safety: $3" || ko "safety: $3 (got '$(result "$1")', want '$2')"; }
+sexpect txt true "Txt shows text as it is (a title with <img src=http...> is not markup and fetches nothing)"
+sexpect barTxt true "BarTxt as well"
+sexpect body '<b>Hi</b> you<br>1 &lt; 2 &amp; <i>it</i> s <u>u</u>' "a notification's body keeps b, i, u, br and links, loses pictures and the rest"
+sexpect links '<a href="https://a.b/c?d=1&amp;e">web</a> file</a> <a href="http://q">q</a>' "only http(s) links stay links"
+sexpect tricks '&lt;im<b>g src="http://t/x">|&lt;<b>img src="http://t/x">||&lt;a href="https://x" onclick="">z</a>|&lt;img src="http://t/x"' "nested or unfinished tags cannot rebuild a picture"
+sexpect empty '["",""]' "no body: no text"
+sexpect openable "true,true,true,false,false,false,false,false,false" "a click on a notification's link opens web pages only"
+sexpect btAuthorize "authorize/" "an incoming pairing is asked for even while this computer pairs another device, and names no device"
+sexpect btConfirmOurs "confirm/My headset" "the code of the pairing started here names its device"
+sexpect btConfirmOther "confirm/" "a code that comes while only connecting does not borrow that device's name"
+sexpect btAuthorizePaired "authorize/" "an incoming pairing is asked for while connecting a paired device"
+sexpect btService "true,true,false,false,false" "a service is allowed by itself only when the device connected here is the only one that could ask"
+sexpect btSpoof none "a device's name cannot raise a prompt"
+sexpect btSpoofCancel display "... nor cancel one"
+sexpect esRetried true "an event command that dies is started again"
+sexpect esBack true "... and stays up once it works"
+sexpect esStopped true "... and stops when no longer wanted"
+sexpect esLongStopped true "a command that never died stops as well"
+sexpect esWantedAgain true "wanted again: it runs again"
+# every text element says how it reads its text: without textFormat, Qt guesses, and a title can be HTML
+raw=$(python3 - "$SHELL_DIR" "$ROOT/greeter" <<'PY'
+import pathlib, re, sys
+for base in sys.argv[1:]:
+    for f in sorted(pathlib.Path(base).rglob("*.qml")):
+        s = f.read_text()
+        for m in re.finditer(r"(?<![\w.])Text\s*\{", s):
+            depth, i = 1, m.end()
+            own = ""
+            while i < len(s) and depth:
+                c = s[i]
+                depth += (c == "{") - (c == "}")
+                if depth == 1: own += c
+                i += 1
+            if "textFormat:" not in own: print(f"{f.name}:{s.count(chr(10), 0, m.start()) + 1}", end=" ")
+PY
+)
+[[ -z $raw ]] && ok "safety: every raw Text element sets its textFormat" || ko "safety: every raw Text element sets its textFormat ($raw)"
+styled=$(grep -rho 'Text.StyledText' "$SHELL_DIR/menus" | wc -l); safe=$(grep -rho 'Notifs.safeBody(' "$SHELL_DIR/menus" | wc -l)
+(( styled > 0 && styled == safe )) && ok "safety: every styled text of the menus goes through safeBody" || ko "safety: every styled text of the menus goes through safeBody ($styled styled, $safe filtered)"
 
 echo
 printf 'passed: %s   failed: %s\n' "$PASS" "$FAIL"

@@ -41,7 +41,7 @@ MenuWindow {
                     Txt { width: parent.width - 24; text: modelData.summary; color: Theme.foreground }
                     Txt {
                         visible: modelData.body !== ""
-                        width: parent.width - 24; text: modelData.body; font.bold: false; font.pixelSize: 12
+                        width: parent.width - 24; text: Notifs.safeBody(modelData.body); font.bold: false; font.pixelSize: 12
                         textFormat: Text.StyledText; wrapMode: Text.Wrap; maximumLineCount: 4; elide: Text.ElideRight
                     }
                     Flow {

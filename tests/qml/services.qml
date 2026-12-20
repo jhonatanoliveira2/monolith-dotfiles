@@ -76,7 +76,7 @@ ShellRoot {
                 console.log("RESULT bt=" + got.join(","))
             } else if (root.action === "micfx") {
                 const fake = { rnnoise: "/x/librnnoise_ladspa.so", deepfilter: "/x/libdeep_filter_ladspa.so", deepfilterplus: "/x/libdeep_filter_ladspa.so",
-                    dpdfnet: "/p/lib/ladspa/libdpdfnet_ladspa.so", altdenoiser: "/home/u/.lv2", webrtc: "/x/libspa-aec-webrtc.so",
+                    dpdfnet: "/p/lib/ladspa/libdpdfnet_ladspa.so", webrtc: "/x/libspa-aec-webrtc.so",
                     speex: "/x/libmonolith_speex_ladspa.so", noiserepellent: "/usr/lib/lv2" }
                 const f = {}
                 for (const id in fake) f[id] = { path: fake[id], extra: id === "dpdfnet" ? "/p/share/hushmic/models;/p/lib/hushmic/libonnxruntime.so;dpdfnet8,dpdfnet2" : "" }
@@ -124,6 +124,9 @@ ShellRoot {
                 MicFx.found = f
                 MicFx.setParam("speex", "suppress", 42)
                 const kept = MicFx.param("speex", "suppress") === 42 && MicFx.controls("speex")["Noise suppression (dB)"] === -42
+                // an engine that is gone (Alt-Denoiser was removed), still saved in settings.json: the first one takes its place
+                Settings.micNoiseEngine = "altdenoiser"
+                console.log("RESULT micfxGone=" + MicFx.engine + "/" + MicFx.hasEngine)
                 console.log("RESULT micfx=" + out.join(",") + " missing=" + missing + " broken=" + broken + " params=" + kept)
             } else if (root.action === "micfxunit") {
                 // the real apply path with DPDFNet: tests/test-shell.sh puts stub systemctl / pactl / pipewire on PATH

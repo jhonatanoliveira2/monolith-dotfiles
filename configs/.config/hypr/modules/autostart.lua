@@ -1,6 +1,7 @@
 hl.on("hyprland.start", function()
     local startupCommands = {
-        "hypridle",
+        -- hypridle, started again when it dies: it locks the session before the computer sleeps
+        "bash " .. os.getenv("HOME") .. "/.config/hypr/scripts/idle.sh",
         "awww-daemon",
         "bash " .. os.getenv("HOME") .. "/.config/quickshell/scripts/start.sh",   -- quickshell without THP (less RAM)
         -- no polkit agent here: the shell is the agent (quickshell/polkit/, its own authentication dialog)

@@ -268,7 +268,7 @@ Singleton {
         tog("mic", "input", "micMute", ["Silenciar microfone", "Mute microphone"], "mic mudo", () => Audio.micMuted, v => Audio.toggleMic(), { when: () => Audio.source !== null }),
         // the engines, their settings and install / remove: settings/NoiseCard.qml, under this switch
         tog("mic", "micNoise", "micNoise", ["Supressão de ruído", "Noise suppression"],
-            "mic ruído noise supressão suppression filtro filter denoiser rnnoise deepfilternet dpdfnet hushmic alt-denoiser webrtc speex noise repellent ia ai",
+            "mic ruído noise supressão suppression filtro filter denoiser rnnoise deepfilternet dpdfnet hushmic webrtc speex noise repellent ia ai",
             () => Settings.micNoise, v => { Settings.micNoise = v; MicFx.schedule() }),
         tog("mic", "micEq", "micEq", ["Equalizador do microfone", "Microphone equalizer"], "mic eq equalizador equalizer graves agudos bass treble preset voz voice",
             () => Settings.micEq, v => { Settings.micEq = v; MicFx.schedule() }),

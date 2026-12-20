@@ -27,6 +27,8 @@ Singleton {
 
     // Commands used by the settings menu
     // the MONOLITH lock screen (lock.qml) through its launcher, which falls back to hyprlock (hypr/scripts/lock.sh)
+    // suspend / hibernate, only once the session is locked: sleepCommand.concat(["suspend"])
+    property var sleepCommand: ["bash", Quickshell.env("HOME") + "/.config/hypr/scripts/sleep.sh"]
     property var lockCommand: [Quickshell.env("HOME") + "/.config/hypr/scripts/lock.sh"]
     // by full path: the session PATH Quickshell inherits from Hyprland usually lacks ~/.local/bin
     readonly property string wallpaperMenu: Quickshell.env("HOME") + "/.local/bin/wallpaper-menu"

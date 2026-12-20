@@ -74,7 +74,9 @@ Singleton {
         onTriggered: {
             if (root.onAc || !root.present) return
             const a = Settings.criticalAction
-            if (a === "suspend" || a === "hibernate" || a === "poweroff") Quickshell.execDetached(["systemctl", a])
+            // --force: with 5 % left it sleeps even when the lock does not come up, else the work is lost
+            if (a === "suspend" || a === "hibernate") Quickshell.execDetached(Config.sleepCommand.concat([a, "--force"]))
+            else if (a === "poweroff") Quickshell.execDetached(["systemctl", a])
         }
     }
 
