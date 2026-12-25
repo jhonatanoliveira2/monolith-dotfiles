@@ -3,14 +3,14 @@ import Quickshell
 import Quickshell.Wayland
 import "../core"
 
-// A full-screen overlay (app launcher, wallpaper picker): dimmed backdrop (a click outside closes it),
-// keyboard focus while open, Esc closes, and a card (OverlaySlot keeps it alive for the close animation). The
-// card's height animates when its content changes (not when the window gets its size).
+// A full-screen overlay (app launcher, wallpaper picker, clipboard): nothing is drawn behind the card, so the
+// screen stays as it is and only the card is blurred (ignore_alpha in hypr/modules/window-rules.lua). A click
+// outside closes it, keyboard focus while open, Esc closes, and a card (OverlaySlot keeps it alive for the close
+// animation). The card's height animates when its content changes (not when the window gets its size).
 //  - flat / capsule bar: the card is centred, and rises, scales and fades in (and back out)
 //  - frame bar: the card is a drawer of the frame at the bottom centre, as the center menu is at the top: same
 //    opaque colour, joined to the bottom edge (or to the bar, on a bottom bar) by concave fillets, the frame's
-//    inner line running around it in the Nothing theme, and it slides up from behind the edge. Only the area
-//    inside the frame is dimmed, so the frame and the drawer keep one colour.
+//    inner line running around it in the Nothing theme, and it slides up from behind the edge.
 PanelWindow {
     id: win
     property string name: ""
@@ -36,16 +36,8 @@ PanelWindow {
     mask: shown ? null : empty              // while closing, clicks already go to the windows below
     Region { id: empty }
 
-    // backdrop: the whole screen, or (frame) the frame's hole with its rounded corners; a click on it closes
+    // backdrop: invisible, the whole screen; a click on it closes
     MouseArea { anchors.fill: parent; enabled: win.shown; onClicked: Popups.closeOverlay() }
-    Rectangle {
-        x: win.inset("left"); y: win.inset("top")
-        width: parent.width - x - win.inset("right"); height: parent.height - y - win.bottomOff
-        radius: win.drawer ? Theme.frameRadius : 0
-        color: Qt.rgba(0, 0, 0, 0.35)
-        opacity: win.shown ? 1 : 0
-        Behavior on opacity { NumberAnimation { duration: Theme.dur(220); easing.type: Easing.OutCubic } }
-    }
 
     // drawer: concave joints with the bottom edge, left and right of the card (outside the quarter circle: frame
     // colour; its arc: the line in the Nothing theme). The hole is centred on the joint's top outer corner.
