@@ -78,10 +78,6 @@ For installation and rollback instructions, see the [installation guide](install
 `Super` menu → **Settings** (or `qs ipc call shell settings <page>`). Pages: System, Display, Hyprland, Bar, Audio,
 Microphone, Widgets, Notifications, Network, Bluetooth, Power (laptops only), Storage, Input and Update.
 
-- **Window size**: in window mode (Settings > System) the window opens at 72 % × 80 % of the focused monitor
-  (logical size), between 1000 × 660 and 1500 × 940 and never past the screen; the size is set when it opens, so
-  it does not jump while open. From 1200 px wide the sidebar gets wider and the pages more room. The overlay mode
-  is unchanged.
 - **Display** and **Hyprland** apply changes live through the Hyprland Lua API (`hyprctl eval`) and save them in
   `~/.config/hypr/generated/monitors.lua` and `~/.config/hypr/generated/settings.lua`. `hyprland.lua` loads both
   files last. Delete a file to go back to your own `modules/*.lua`. A monitor change reverts after 15 seconds

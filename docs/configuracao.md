@@ -78,10 +78,6 @@ Para instalar ou desfazer a instalação, consulte o [guia de instalação](inst
 Menu `Super` → **Configurações** (ou `qs ipc call shell settings <página>`). Abas: Sistema, Tela, Hyprland, Barra,
 Áudio, Microfone, Widgets, Notificações, Rede, Bluetooth, Energia (só em notebooks), Armazenamento, Entrada e Atualização.
 
-- **Tamanho da janela**: no modo janela (Configurações > Sistema) a janela abre com 72 % × 80 % do monitor em foco
-  (tamanho lógico), entre 1000 × 660 e 1500 × 940 e nunca maior que a tela; o tamanho é definido ao abrir, então
-  não muda com ela aberta. A partir de 1200 px de largura a barra lateral fica mais larga e as páginas ganham mais
-  espaço. O modo sobreposição não mudou.
 - **Tela** e **Hyprland** aplicam as mudanças na hora pela API Lua do Hyprland (`hyprctl eval`) e as salvam em
   `~/.config/hypr/generated/monitors.lua` e `~/.config/hypr/generated/settings.lua`. O `hyprland.lua` carrega
   esses dois arquivos por último. Apague um arquivo para voltar aos seus `modules/*.lua`. Uma mudança de
