@@ -41,7 +41,7 @@ run_harness() {
         rm "$h/shell/components"; mkdir "$h/shell/components"
         local f
         for f in "$SHELL_DIR"/components/*; do [[ ${f##*/} == MenuWindow.qml ]] || ln -s "$f" "$h/shell/components/"; done
-        printf 'import QtQuick\nItem { id: w; property string menu; property var bar; property string screenName; property bool ready: true; readonly property int pad: 8; function scrollTop() {} property int panelWidth: 340; default property Component contentComponent; readonly property Item content: body.item; Loader { id: body; width: w.panelWidth - 16; sourceComponent: w.contentComponent } }\n' >"$h/shell/components/MenuWindow.qml"
+        printf 'import QtQuick\nItem { id: w; property string menu; property var bar; property string screenName; property bool ready: true; readonly property int pad: 8; function scrollTop() {} property int panelWidth: 340; property int maxHeight: 640; property bool hoverScroll; default property Component contentComponent; readonly property Item content: body.item; Loader { id: body; width: w.panelWidth - 16; sourceComponent: w.contentComponent } }\n' >"$h/shell/components/MenuWindow.qml"
     fi
     LOG="$h/log"
     env -i PATH="$PATH" HOME="${HOME_DIR:-$h/home}" XDG_RUNTIME_DIR="$h/run" LANG=C.UTF-8 QT_QPA_PLATFORM=offscreen \
@@ -818,6 +818,13 @@ aexpect lockMedia profile/true "Settings > Profile can hide the music on the loc
 check "audit: the lock screen follows it" grep -q 'visible: Settings.lockMedia && ' "$SHELL_DIR/lock/LockDefault.qml"
 check "audit: hypridle never switches the computer off" bash -c '! grep -q poweroff "$1"' _ "$ROOT/configs/.config/hypr/hypridle.conf"
 
+echo "== a Wi-Fi password while the list changes (tests/qml/wifi.qml)"
+new_home
+STUB_MENU=1 run_harness wifi
+check "wifi: loads without QML errors" no_qml_errors
+[[ $(result page) == "half typ/true/true" ]] && ok "wifi: Settings keeps what was typed, and the list follows the scan" || ko "wifi: Settings keeps what was typed (got '$(result page)')"
+[[ $(result menu) == "half typ/true/true" ]] && ok "wifi: the bar's menu as well" || ko "wifi: the bar's menu as well (got '$(result menu)')"
+
 echo "== text from outside, Bluetooth prompts, event streams (tests/qml/safety.qml)"
 new_home
 run_harness safety MONOLITH_BT_AGENT=0
@@ -838,10 +845,14 @@ safe_expect btService "true,true,false,false,false" "a service is allowed by its
 safe_expect btSpoof none "a device's name cannot raise a prompt"
 safe_expect btSpoofCancel display "... nor cancel one"
 safe_expect esRetried true "an event command that dies is started again"
+safe_expect esPauses "5000,10000,20000,40000,60000,60000" "... after a pause that grows with each failure in a row, up to a minute"
+safe_expect esCalm 5000 "... and is short again once it ran for a while"
 safe_expect esBack true "... and stays up once it works"
 safe_expect esStopped true "... and stops when no longer wanted"
 safe_expect esLongStopped true "a command that never died stops as well"
 safe_expect esWantedAgain true "wanted again: it runs again"
+safe_expect esDead false "a command that died waits for its pause"
+safe_expect esAskedAgain true "... but not when it is asked for again"
 # every text element says how it reads its text: without textFormat, Qt guesses, and a title can be HTML
 raw=$(python3 - "$SHELL_DIR" "$ROOT/greeter" <<'PY'
 import pathlib, re, sys

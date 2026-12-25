@@ -69,11 +69,15 @@ PanelWindow {
     // (a binding would be broken by that write) and close the menu when it is cleared.
     HyprlandFocusGrab {
         id: grab
-        windows: win.bar ? [win, win.bar] : [win]
+        windows: win.bar && win.settled ? [win, win.bar] : [win]
         onCleared: if (win.shown) Popups.close()
     }
     // a menu opened by hovering does not grab focus (it closes when the pointer leaves); clicked ones do
-    onShownChanged: grab.active = shown && (!hoverKeep || Popups.pinned)
+    onShownChanged: { settled = false; grab.active = shown && (!hoverKeep || Popups.pinned); if (shown) settle.restart(); else settle.stop() }
+    // The grab takes the menu alone first, and the bar a moment later: a menu opened again while it was still fading
+    // out is not a new window for Hyprland, which then gave the keyboard to any window of the grab, the bar included
+    property bool settled: false
+    Timer { id: settle; interval: 80; running: true; onTriggered: win.settled = true }
     // ...and grabs once something pins it (typing in the center menu's command line)
     Connections { target: Popups; function onPinnedChanged() { grab.active = win.shown && (!win.hoverKeep || Popups.pinned) } }
     Shortcut { sequence: "Escape"; enabled: win.shown; onActivated: Popups.close() }

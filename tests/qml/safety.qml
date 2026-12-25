@@ -31,7 +31,8 @@ ShellRoot {
         function disconnect() {}
     }
     // the command dies at once; only the pause before it starts again is shortened
-    EventStream { id: es; label: "test"; command: ["sh", "-c", "exit 1"]; wanted: true; Component.onCompleted: retry.interval = 80 }
+    EventStream { id: es; label: "test"; command: ["sh", "-c", "exit 1"]; wanted: true; pause: 80 }
+    EventStream { id: dead; label: "dead"; command: ["sh", "-c", "exit 1"]; wanted: true; pause: 60000 }
     EventStream { id: long; label: "long"; command: ["sleep", "30"]; wanted: true }
     Connections { target: es; function onRunningChanged() { if (es.running) root.starts++ } }
     property int starts: 0
@@ -75,15 +76,20 @@ ShellRoot {
             Bt.request = null; Bt.target = null
 
             root.r("esRetried", root.starts >= 2)
+            root.r("esPauses", [1, 2, 3, 4, 5, 9].map(n => root.call(long, "pauseAfter", [n])).join(","))
+            root.r("esCalm", root.call(long, "pauseAfter", [root.call(long, "failsAfter", [7, 61000])]))
             root.r("esLong", long.running)
+            root.r("esDead", dead.running)
+            dead.command = ["sleep", "30"]; dead.wanted = false; dead.wanted = true
             es.command = ["sleep", "30"]          // it comes back for good...
             again.start()
         }
     }
     Timer {
-        id: again; interval: 400
+        id: again; interval: 1000
         onTriggered: {
             root.r("esBack", es.running)
+            root.r("esAskedAgain", dead.running); dead.wanted = false
             es.wanted = false; long.wanted = false    // ... and must still stop when nothing needs it
             stopped.start()
         }

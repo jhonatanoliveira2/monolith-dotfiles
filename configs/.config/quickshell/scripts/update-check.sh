@@ -7,21 +7,28 @@
 # When the clone is behind, what the update would bring is listed, so it can be read before anything runs:
 #   target=<full revision of the upstream at this check>   the update fast-forwards to exactly this revision
 #   change=<hash> <date> <subject>                          one line per new commit (at most 30; more=<n> for the rest)
+#   remotebranch=<name>                                     the branch of the remote, as the update fetches it
 #   installer=<n>                                           files under scripts/ that change (the code the update runs)
 #   signature=good | unsigned | untrusted | error | off     the target, checked with the installed keys (verify-commit.sh)
 export LC_ALL=C GIT_TERMINAL_PROMPT=0
 here=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
 dir=$1 fallback=$2 fallbackBranch=${3:-main}
 if [ -d "$dir/.git" ]; then
-    url=$(git -C "$dir" remote get-url origin 2>&1) || { echo "error=git remote: $url"; url=""; }
     branch=$(git -C "$dir" symbolic-ref --short -q HEAD || echo "")
+    # the branch followed, which can have another name (or another remote) than the local one
     upstream=$(git -C "$dir" rev-parse --abbrev-ref --symbolic-full-name '@{u}' 2>/dev/null)
-    [ -z "$upstream" ] && [ -n "$branch" ] && upstream="origin/$branch"
-    echo "clone=1"; echo "url=$url"; echo "branch=${branch:-(detached)}"; echo "upstream=$upstream"
+    remote=$(git -C "$dir" config "branch.$branch.remote") merge=$(git -C "$dir" config "branch.$branch.merge")
+    if [ -z "$merge" ] || [ "${remote:-.}" = . ]; then
+        remote=origin merge=refs/heads/$branch upstream=${branch:+origin/$branch}
+    fi
+    [ -n "$upstream" ] || upstream=$remote/${merge#refs/heads/}      # configured, but not fetched yet
+    remotebranch=${merge#refs/heads/}
+    url=$(git -C "$dir" remote get-url "$remote" 2>&1) || { echo "error=git remote: $url"; url=""; }
+    echo "clone=1"; echo "url=$url"; echo "branch=${branch:-(detached)}"; echo "upstream=$upstream"; echo "remotebranch=$remotebranch"
     echo "local=$(git -C "$dir" rev-parse --short HEAD 2>/dev/null)"
     echo "dirty=$(git -C "$dir" status --porcelain 2>/dev/null | grep -vc '^??')"
     if [ -n "$branch" ]; then
-        if out=$(timeout 40 git -C "$dir" fetch --quiet origin "$branch" 2>&1); then
+        if out=$(timeout 40 git -C "$dir" fetch --quiet "$remote" "$merge" 2>&1); then
             echo "fetch=ok"
             echo "behind=$(git -C "$dir" rev-list --count "HEAD..$upstream" 2>/dev/null || echo -1)"
             echo "ahead=$(git -C "$dir" rev-list --count "$upstream..HEAD" 2>/dev/null || echo -1)"
@@ -40,7 +47,7 @@ if [ -d "$dir/.git" ]; then
         fi
     fi
 else
-    echo "clone=0"; url=$fallback; branch=$fallbackBranch
+    echo "clone=0"; url=$fallback; branch=$fallbackBranch remotebranch=$fallbackBranch
     echo "url=$url"; echo "branch=$branch"
 fi
 # GitHub API (works without a clone; 60 unauthenticated requests per hour per IP)
@@ -49,7 +56,7 @@ if [[ $url =~ github\.com[:/]([^/]+)/([^/.]+)(\.git)?/?$ ]]; then
     echo "slug=$slug"
     hdr=$(mktemp); trap 'rm -f "$hdr"' EXIT
     body=$(curl -sS --max-time 10 -D "$hdr" -H 'Accept: application/vnd.github+json' \
-        "https://api.github.com/repos/$slug/commits/${branch:-main}" -w '\n%{http_code}' 2>&1)
+        "https://api.github.com/repos/$slug/commits/${remotebranch:-main}" -w '\n%{http_code}' 2>&1)
     code=${body##*$'\n'}
     echo "api=$code"
     echo "ratelimit=$(sed -n 's/^x-ratelimit-remaining: *\([0-9]*\).*/\1/Ip' "$hdr")"

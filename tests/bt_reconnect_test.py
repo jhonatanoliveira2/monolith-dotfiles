@@ -283,6 +283,13 @@ def main():
     pump(1.0)
     check("an untrusted device is not reconnected (and Trusted is left as it is)",
           n(hp) == before and not fake.devices[hp]["Trusted"])
+    fake.set_dev(hp, Connected=True)
+
+    def said_how():
+        with open(log_path) as f:
+            return f"`bluetoothctl trust {keys[hp].split('/')[1]}`" in f.read()
+    check("the log says how to trust it, with its address", until(said_how, 3))
+    fake.set_dev(hp, Connected=False)
     fake.remove(hp)
     check("removing (forgetting) a device drops it from the state", until(lambda: keys[hp] not in wanted(), 3))
 

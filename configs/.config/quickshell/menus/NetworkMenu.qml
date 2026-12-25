@@ -85,15 +85,18 @@ MenuWindow {
             color: Theme.grayMid; font.bold: false
         }
         Repeater {
-            model: Net.hasWifi && Net.wifiEnabled ? Net.networks : []
+            // by name, as in Settings > Network: a scan must not make the row again while a password is typed
+            model: ScriptModel { values: Net.hasWifi && Net.wifiEnabled ? Net.networks.map(n => n.ssid) : [] }
             delegate: Column {
                 id: entry
-                required property var modelData
+                required property string modelData
+                property var last: ({ ssid: modelData, signal: 0, secure: true, active: false, known: false, busy: false, obj: null })
+                readonly property var net: Net.networks.find(n => n.ssid === modelData) || last
                 width: col.width
-                NetRow { width: col.width; net: entry.modelData; pending: col.pending; onAskPassword: ssid => col.pending = ssid }
+                NetRow { width: col.width; net: entry.net; pending: col.pending; onAskPassword: ssid => col.pending = ssid }
                 // password for a new secured network, in its own row
                 Rectangle {
-                    visible: col.pending === entry.modelData.ssid
+                    visible: col.pending === entry.net.ssid
                     width: parent.width; height: 36
                     radius: Theme.radius
                     color: "transparent"; border.width: 1; border.color: pw.activeFocus ? Theme.accent : Theme.line
@@ -119,7 +122,7 @@ MenuWindow {
                                     onClicked: pw.echoMode = pw.echoMode === TextInput.Password ? TextInput.Normal : TextInput.Password }
                     }
                     Btn { id: go; compact: true; anchors { right: parent.right; rightMargin: 4; verticalCenter: parent.verticalCenter } text: Strings.t("connect")
-                          onActivated: { if (pw.text === "") return; Net.connectTo(entry.modelData.ssid, pw.text); pw.text = ""; col.pending = "" } }
+                          onActivated: { if (pw.text === "") return; Net.connectTo(entry.net.ssid, pw.text); pw.text = ""; col.pending = "" } }
                 }
             }
         }

@@ -8,7 +8,7 @@ set -u
 export GIT_TERMINAL_PROMPT=0 GIT_NO_REPLACE_OBJECTS=1
 # in a function: the installer replaces this very file while it runs, and bash reads a script as it goes
 main() {
-    local dir=${1:?clone} url=${2:?url} branch=${3:?branch} rev=${4:-} here list out
+    local dir=${1:?clone} url=${2:?url} branch=${3:?branch} rev=${4:-} here list out remote
     here=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
     list=${5:-$here/allowed_signers}
     # verified <revision>
@@ -19,7 +19,10 @@ main() {
     }
     if [[ -d $dir/.git ]]; then
         if [[ -z $rev ]]; then
-            timeout 60 git -C "$dir" fetch --quiet origin "refs/heads/$branch" || return 1
+            # the remote the current branch follows, as update-check.sh compares it
+            remote=$(git -C "$dir" config "branch.$(git -C "$dir" symbolic-ref --short -q HEAD).remote")
+            [[ ${remote:-.} != . ]] || remote=origin
+            timeout 60 git -C "$dir" fetch --quiet -- "$remote" "refs/heads/$branch" || return 1
             rev=$(git -C "$dir" rev-parse --verify FETCH_HEAD) || return 1
         fi
         # from here on the full hash: what is verified is what is merged

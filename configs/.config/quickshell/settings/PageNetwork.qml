@@ -1,4 +1,5 @@
 import QtQuick
+import Quickshell
 import "../core"
 import "../services"
 import "../components"
@@ -79,35 +80,38 @@ Column {
     CatHeader { visible: Net.hasWifi && Net.wifiEnabled; width: parent.width; text: Labels.t("netInRange") }
     Txt { visible: Net.hasWifi && Net.wifiEnabled && Net.networks.length === 0; x: 4; text: Net.scanning ? Strings.t("netPhaseScanning") : Strings.t("netNoNetworks"); color: Theme.grayMid }
     Repeater {
-        model: Net.hasWifi && Net.wifiEnabled ? Net.networks : []
+        // by name: each scan changes signals and order, and a row made again would lose a password being typed
+        model: ScriptModel { values: Net.hasWifi && Net.wifiEnabled ? Net.networks.map(n => n.ssid) : [] }
         delegate: Column {
             id: nrow
-            required property var modelData
-            readonly property bool connecting: modelData.busy || (Net.busy && Net.pendingSsid === modelData.ssid)
+            required property string modelData
+            property var last: ({ ssid: modelData, signal: 0, secure: true, active: false, known: false, busy: false, obj: null })
+            readonly property var net: Net.networks.find(n => n.ssid === modelData) || last
+            readonly property bool connecting: net.busy || (Net.busy && Net.pendingSsid === net.ssid)
             width: root.width
             spacing: 2
             ListRow {
                 width: parent.width
-                icon: nrow.modelData.secure ? Theme.glyph.lock : Theme.glyph.wifi
-                title: nrow.modelData.ssid
+                icon: nrow.net.secure ? Theme.glyph.lock : Theme.glyph.wifi
+                title: nrow.net.ssid
                 subtitle: nrow.connecting ? Strings.t("netPhaseConnecting")
-                    : [nrow.modelData.active ? Strings.t("connected") : nrow.modelData.known ? Labels.t("saved") : "",
-                       nrow.modelData.obj ? Net.securityLabel(nrow.modelData.obj.security) : nrow.modelData.secure ? Strings.t("secured") : Strings.t("open")].filter(x => x).join("  ·  ")
-                trailing: nrow.modelData.signal + "%"
-                selected: nrow.modelData.active
+                    : [nrow.net.active ? Strings.t("connected") : nrow.net.known ? Labels.t("saved") : "",
+                       nrow.net.obj ? Net.securityLabel(nrow.net.obj.security) : nrow.net.secure ? Strings.t("secured") : Strings.t("open")].filter(x => x).join("  ·  ")
+                trailing: nrow.net.signal + "%"
+                selected: nrow.net.active
                 dim: nrow.connecting
                 onClicked: m => {
-                    if (m.button === Qt.RightButton) { if (nrow.modelData.known) Net.forget(nrow.modelData.ssid); return }
-                    if (nrow.modelData.active || Net.busy) return
-                    if (nrow.modelData.obj && Net.enterprise(nrow.modelData.obj.security) && !nrow.modelData.known) { Net.message = Strings.t("netEnterprise"); return }
-                    if (nrow.modelData.secure && !nrow.modelData.known) root.pending = root.pending === nrow.modelData.ssid ? "" : nrow.modelData.ssid
-                    else Net.connectTo(nrow.modelData.ssid, "")
+                    if (m.button === Qt.RightButton) { if (nrow.net.known) Net.forget(nrow.net.ssid); return }
+                    if (nrow.net.active || Net.busy) return
+                    if (nrow.net.obj && Net.enterprise(nrow.net.obj.security) && !nrow.net.known) { Net.message = Strings.t("netEnterprise"); return }
+                    if (nrow.net.secure && !nrow.net.known) root.pending = root.pending === nrow.net.ssid ? "" : nrow.net.ssid
+                    else Net.connectTo(nrow.net.ssid, "")
                 }
             }
             PasswordRow {
-                visible: root.pending === nrow.modelData.ssid
-                ssid: nrow.modelData.ssid
-                change: nrow.modelData.known
+                visible: root.pending === nrow.net.ssid
+                ssid: nrow.net.ssid
+                change: nrow.net.known
             }
         }
     }
@@ -152,30 +156,32 @@ Column {
     CatHeader { visible: Net.nm; width: parent.width; text: Labels.t("cat_netSaved") }
     Txt { visible: Net.nm && Net.saved.length === 0; x: 4; text: Labels.t("netNoSaved"); color: Theme.grayMid }
     Repeater {
-        model: Net.nm ? Net.saved : []
+        model: ScriptModel { values: Net.nm ? Net.saved.map(p => p.uuid) : [] }
         delegate: ExpandRow {
             id: srow
-            required property var modelData
-            readonly property var inRange: Net.find(modelData.ssid)
-            readonly property string work: Net.working[modelData.uuid] || ""
+            required property string modelData
+            property var last: ({ name: "", uuid: modelData, ssid: "", autoconnect: false, priority: 0, active: false, last: 0, keyMgmt: "" })
+            readonly property var prof: Net.saved.find(p => p.uuid === modelData) || last
+            readonly property var inRange: Net.find(prof.ssid)
+            readonly property string work: Net.working[prof.uuid] || ""
             width: root.width
-            expanded: root.open === modelData.uuid
-            selected: modelData.active
+            expanded: root.open === prof.uuid
+            selected: prof.active
             busy: work !== ""
-            icon: modelData.active ? Theme.glyph.check : Theme.glyph.wifi
-            title: modelData.ssid
+            icon: prof.active ? Theme.glyph.check : Theme.glyph.wifi
+            title: prof.ssid
             subtitle: [work ? Labels.t("netWorking") : "",
                        inRange ? Labels.t("netInRangeTag") + "  " + inRange.signal + "%" : Labels.t("netOutRange"),
-                       modelData.autoconnect ? Labels.t("netAutoShort") : Labels.t("netManualShort"),
-                       Labels.t("netPriority") + " " + modelData.priority].filter(x => x).join("  ·  ")
-            onToggled: { root.open = expanded ? "" : modelData.uuid; if (Net.pskFor !== modelData.uuid) Net.hidePsk() }
+                       prof.autoconnect ? Labels.t("netAutoShort") : Labels.t("netManualShort"),
+                       Labels.t("netPriority") + " " + prof.priority].filter(x => x).join("  ·  ")
+            onToggled: { root.open = expanded ? "" : prof.uuid; if (Net.pskFor !== prof.uuid) Net.hidePsk() }
 
             // auto-connect
             Item {
                 width: parent.width; height: 26
                 Txt { anchors.verticalCenter: parent.verticalCenter; text: Labels.t("netAuto"); color: Theme.foreground; font.bold: false }
-                Toggle { anchors { right: parent.right; verticalCenter: parent.verticalCenter } checked: srow.modelData.autoconnect
-                         onToggled: c => Net.setAutoconnect(srow.modelData.uuid, c) }
+                Toggle { anchors { right: parent.right; verticalCenter: parent.verticalCenter } checked: srow.prof.autoconnect
+                         onToggled: c => Net.setAutoconnect(srow.prof.uuid, c) }
             }
             // priority: among networks in range, the higher one is joined first
             Item {
@@ -188,31 +194,31 @@ Column {
                 Row {
                     anchors { right: parent.right; verticalCenter: parent.verticalCenter }
                     spacing: 6
-                    Btn { compact: true; text: "−"; onActivated: Net.setPriority(srow.modelData.uuid, srow.modelData.priority - 1) }
-                    Txt { width: 34; horizontalAlignment: Text.AlignHCenter; anchors.verticalCenter: parent.verticalCenter; text: srow.modelData.priority; color: Theme.white }
-                    Btn { compact: true; text: "+"; onActivated: Net.setPriority(srow.modelData.uuid, srow.modelData.priority + 1) }
+                    Btn { compact: true; text: "−"; onActivated: Net.setPriority(srow.prof.uuid, srow.prof.priority - 1) }
+                    Txt { width: 34; horizontalAlignment: Text.AlignHCenter; anchors.verticalCenter: parent.verticalCenter; text: srow.prof.priority; color: Theme.white }
+                    Btn { compact: true; text: "+"; onActivated: Net.setPriority(srow.prof.uuid, srow.prof.priority + 1) }
                 }
             }
             // the stored password, only when asked for
             Item {
                 width: parent.width; height: 28
-                visible: srow.modelData.keyMgmt !== "" && srow.modelData.keyMgmt.indexOf("eap") < 0
+                visible: srow.prof.keyMgmt !== "" && srow.prof.keyMgmt.indexOf("eap") < 0
                 Txt {
                     anchors { left: parent.left; right: pskBtn.left; rightMargin: 10; verticalCenter: parent.verticalCenter }
-                    text: Net.pskFor === srow.modelData.uuid ? Net.psk : Labels.t("password") + "  ••••••••"
-                    color: Net.pskFor === srow.modelData.uuid ? Theme.white : Theme.grayMid; font.bold: false
+                    text: Net.pskFor === srow.prof.uuid ? Net.psk : Labels.t("password") + "  ••••••••"
+                    color: Net.pskFor === srow.prof.uuid ? Theme.white : Theme.grayMid; font.bold: false
                 }
                 Btn { id: pskBtn; compact: true; anchors { right: parent.right; verticalCenter: parent.verticalCenter }
-                      text: Net.pskFor === srow.modelData.uuid ? Labels.t("netHidePsk") : Labels.t("netShowPsk")
-                      onActivated: Net.pskFor === srow.modelData.uuid ? Net.hidePsk() : Net.showPsk(srow.modelData.uuid) }
+                      text: Net.pskFor === srow.prof.uuid ? Labels.t("netHidePsk") : Labels.t("netShowPsk")
+                      onActivated: Net.pskFor === srow.prof.uuid ? Net.hidePsk() : Net.showPsk(srow.prof.uuid) }
             }
-            PasswordRow { visible: root.pending === "saved:" + srow.modelData.ssid && !!srow.inRange; width: parent.width; ssid: srow.modelData.ssid; change: true }
+            PasswordRow { visible: root.pending === "saved:" + srow.prof.ssid && !!srow.inRange; width: parent.width; ssid: srow.prof.ssid; change: true }
             Flow {
                 width: parent.width
                 spacing: 6
-                Btn { visible: !!srow.inRange && !srow.modelData.active; compact: true; text: Strings.t("connect"); onActivated: Net.connectSaved(srow.modelData.uuid) }
-                Btn { visible: !!srow.inRange; compact: true; text: Labels.t("netChangePsk"); onActivated: root.pending = root.pending === "saved:" + srow.modelData.ssid ? "" : "saved:" + srow.modelData.ssid }
-                Btn { compact: true; confirm: true; text: Labels.t("netForget"); onActivated: { root.open = ""; Net.forgetSaved(srow.modelData.uuid) } }
+                Btn { visible: !!srow.inRange && !srow.prof.active; compact: true; text: Strings.t("connect"); onActivated: Net.connectSaved(srow.prof.uuid) }
+                Btn { visible: !!srow.inRange; compact: true; text: Labels.t("netChangePsk"); onActivated: root.pending = root.pending === "saved:" + srow.prof.ssid ? "" : "saved:" + srow.prof.ssid }
+                Btn { compact: true; confirm: true; text: Labels.t("netForget"); onActivated: { root.open = ""; Net.forgetSaved(srow.prof.uuid) } }
             }
         }
     }

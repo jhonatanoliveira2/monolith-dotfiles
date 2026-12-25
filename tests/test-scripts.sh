@@ -109,6 +109,24 @@ is "both commits are listed" "$(grep -c '^change=' <<<"$out")" "2"
 grep -q '^change=[0-9a-f]* [0-9-]* third: the installer$' <<<"$out" && ok "a change line is: hash date subject" || ko "a change line is: hash date subject"
 is "the target is the remote head" "$(sed -n 's/^target=//p' <<<"$out")" "$(G -C "$TMP/origin" rev-parse HEAD)"
 is "installer=1: one file under scripts/ changes" "$(sed -n 's/^installer=//p' <<<"$out")" "1"
+# a local branch that follows one with another name: the followed one is fetched, compared and asked about
+G -C "$TMP/clone" checkout -q -b mine --track origin/main
+echo 3 >"$TMP/origin/file"; G -C "$TMP/origin" commit -qam "fourth: after the branch"
+out=$(run "$S/update-check.sh" "$TMP/clone" "")
+is "local branch with another name: fetched" "$(sed -n 's/^fetch=//p' <<<"$out")" "ok"
+is "... its new commit is seen" "$(sed -n 's/^behind=//p' <<<"$out")" "1"
+is "... and the remote's name is given to the update" "$(sed -n 's/^remotebranch=//p' <<<"$out")" "main"
+# a branch configured to follow another remote, not fetched yet: that one is compared, never origin in its place
+G clone -q "$TMP/origin" "$TMP/fork"; echo f >"$TMP/fork/f"; G -C "$TMP/fork" add -A; G -C "$TMP/fork" commit -qm "of the fork"
+G -C "$TMP/clone" remote add fork "$TMP/fork"
+G -C "$TMP/clone" checkout -q -b other; G -C "$TMP/clone" config branch.other.remote fork; G -C "$TMP/clone" config branch.other.merge refs/heads/main
+out=$(run "$S/update-check.sh" "$TMP/clone" "")
+is "an upstream on another remote, never fetched: it is the one compared" "$(sed -n 's/^target=//p' <<<"$out")" "$(G -C "$TMP/fork" rev-parse HEAD)"
+G -C "$TMP/clone" checkout -q mine
+G -C "$TMP/clone" remote set-url origin https://github.com/owner/repo
+mkdir -p "$TMP/curlbin"; printf '#!/bin/sh\nprintf "%%s\\n" "$@" >"$CURL_ARGS"\n' >"$TMP/curlbin/curl"; chmod +x "$TMP/curlbin/curl"
+CURL_ARGS="$TMP/curlargs" PATH="$TMP/curlbin:$PATH" GIT_ALLOW_PROTOCOL=file bash "$S/update-check.sh" "$TMP/clone" "" >/dev/null 2>&1
+check "... GitHub is asked about it as well" grep -qx 'https://api.github.com/repos/owner/repo/commits/main' "$TMP/curlargs"
 out=$(run "$S/update-check.sh" "$TMP/nowhere" "https://github.com/owner/repo" 2>/dev/null)
 is "no clone: clone=0" "$(sed -n 's/^clone=//p' <<<"$out")" "0"
 is "no clone: the repository is taken from the fallback URL" "$(sed -n 's/^slug=//p' <<<"$out")" "owner/repo"
@@ -169,6 +187,10 @@ if command -v ssh-keygen >/dev/null 2>&1; then
     upd; rc=$?
     [[ $rc == 0 && $(head_of clone) == "$(head_of origin)" ]] && ok "update-run: signed again by the owner: applied" || ko "update-run: signed again by the owner: applied (rc $rc)"
     upd "" ; rc=$?; [[ $rc == 0 ]] && ok "update-run: without a revision it fetches and checks the branch" || ko "update-run: without a revision it fetches and checks the branch (rc $rc)"
+    # the branch follows another remote: the update without a revision fetches that one
+    G clone -q "$SK/origin" "$SK/fork"; echo 6b >"$SK/fork/f"; signed owner -C "$SK/fork" commit -qam "six of the fork"
+    G -C "$SK/clone" remote add fork "$SK/fork"; G -C "$SK/clone" config "branch.$(G -C "$SK/clone" symbolic-ref --short HEAD).remote" fork
+    upd ""; is "update-run: the remote the branch follows is the one fetched" "$(head_of clone)" "$(head_of fork)"
     # first install from the Settings page: cloned, checked, then installed
     first() { : >"$INSTLOG"; bash "$S/update-run.sh" "$SK/$1" "$SK/origin" main "" "$SK/allowed" >"$SK/out" 2>&1; }
     first new1; rc=$?; [[ $rc == 0 && -s $INSTLOG ]] && ok "update-run: no clone yet: cloned, checked, installed" || ko "update-run: no clone yet: cloned, checked, installed (rc $rc)"

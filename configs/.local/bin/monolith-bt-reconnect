@@ -329,7 +329,7 @@ class Reconnector:
             return  # a connection without a bond (a phone browsing): nothing to restore
         if not d.get("Trusted"):
             log(f"{self.name(path)} is connected but not trusted: it will not be reconnected "
-                "(connect it from the Bluetooth menu, or `bluetoothctl trust {d.get('Address')}`)")
+                f"(connect it from the Bluetooth menu, or `bluetoothctl trust {d.get('Address')}`)")
         if k not in self.wanted:
             log(f"remember {self.name(path)}")
         self.want(k, {"name": str(d.get("Alias") or d.get("Name") or d.get("Address")),

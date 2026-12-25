@@ -41,7 +41,7 @@ Column {
         }
         if (refused) return
         upState = "updating"; log = ""
-        const b = info.branch && info.branch !== "(detached)" ? info.branch : "main"
+        const b = info.remotebranch || (info.branch && info.branch !== "(detached)" ? info.branch : "main")
         // scripts/update-run.sh: the clone moves to exactly the revision the check listed (`target`), once its signature
         // is verified again, then the installer runs (configs only)
         updProc.command = ["bash", Quickshell.shellPath("scripts/update-run.sh"), path, info.url || Registry.repoUrl, b, info.target || ""]

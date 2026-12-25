@@ -86,6 +86,13 @@ if ! kill -0 "$QPID" 2>/dev/null; then ko "the shell exited at start"; else ok "
 for m in audio media network bluetooth power brightness notifications calendar center stats settings session; do
     ipc shell toggle "$m"; sleep 0.7
 done
+ipc shell close; sleep 0.6
+key() { "${INNER[@]}" hyprctl dispatch "hl.dsp.send_shortcut({ mods = \"\", key = \"$1\" })" >/dev/null 2>&1; }
+menus_up() { "${INNER[@]}" hyprctl layers -j | grep -c '"namespace": "qs-menu"'; }
+# closed and opened again before it faded out: the menu still has the keyboard (Escape closes it)
+ipc shell toggle session; sleep 0.8; ipc shell toggle session; ipc shell toggle session; sleep 0.8
+up=$(menus_up); key Escape; sleep 0.8
+[[ $up == 1 && $(menus_up) == 0 ]] && ok "a menu opened again at once has the keyboard" || ko "a menu opened again at once has the keyboard (open: $up, after Escape: $(menus_up))"
 ipc shell close
 ipc shell launcher; sleep 0.8; ipc shell launcher
 ipc shell wallpaper; sleep 0.8; ipc shell wallpaper
@@ -113,7 +120,6 @@ for pos in left bottom right top; do ipc shell bar "$pos"; sleep 0.8; done
 ipc screenshot notify /nonexistent.png; sleep 0.5
 # the capture overlay (capture/): keys reach it through the compositor; every mode and the timer, then Enter
 # captures the screen (the frozen frame, cropped by the shell), the card shows, and the editor opens on the file
-key() { "${INNER[@]}" hyprctl dispatch "hl.dsp.send_shortcut({ mods = \"\", key = \"$1\" })" >/dev/null 2>&1; }
 ipc capture open region; sleep 1.2
 for k in Tab Tab Tab Tab T T T; do key "$k"; sleep 0.25; done
 key Escape; sleep 0.5
