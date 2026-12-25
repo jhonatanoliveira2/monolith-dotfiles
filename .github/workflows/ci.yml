@@ -16,7 +16,7 @@ jobs:
   checks:
     runs-on: ubuntu-24.04
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
       - name: Install the linters
         run: |
@@ -54,11 +54,14 @@ jobs:
       - name: Shell (headless QML harnesses)
         run: bash tests/test-shell.sh
 
-  # the NixOS side: evaluates the flake (packages, modules, the example machine) without building it
+  # the NixOS side: evaluates the flake (packages, modules, the example machine), and builds the two small packages
+  # made here from source (a Python script and a C file: what an evaluation cannot catch)
   nix:
     runs-on: ubuntu-24.04
     steps:
-      - uses: actions/checkout@v4
-      - uses: cachix/install-nix-action@v27
+      - uses: actions/checkout@v7
+      - uses: cachix/install-nix-action@v32
       - name: Evaluate the flake
         run: nix flake check --no-build
+      - name: Build the icon theme and the noise suppressor
+        run: nix build .#monolith-icons .#speex-ladspa --no-link --print-build-logs

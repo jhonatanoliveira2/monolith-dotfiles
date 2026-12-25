@@ -50,6 +50,7 @@
             bt-reconnect
             nothp
             speex-ladspa
+            monolith-icons
             branding
             plymouth-theme
             grub-theme
