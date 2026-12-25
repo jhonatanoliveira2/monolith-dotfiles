@@ -60,6 +60,7 @@ Singleton {
     property alias profileAvatar: adapter.profileAvatar
     property alias profileInMenu: adapter.profileInMenu
     property alias profileOnLock: adapter.profileOnLock
+    property alias lockMedia: adapter.lockMedia            // the music on the lock screen (default theme)
     property alias lockScreen: adapter.lockScreen          // "monolith" (lock.qml) | "hyprlock" (read by hypr/scripts/lock.sh)
     property alias profileAsLogo: adapter.profileAsLogo
     // screenshots and recordings (services/Capture.qml, Settings > Capture); "" folders = the XDG pictures / videos folder
@@ -305,6 +306,7 @@ Singleton {
             property string profileAvatar: ""      // copy kept in the state dir
             property bool profileInMenu: true
             property bool profileOnLock: true
+            property bool lockMedia: true
             property string lockScreen: "monolith"
             property bool profileAsLogo: false
             property string captureDir: ""                    // "" = ~/Pictures/Screenshots

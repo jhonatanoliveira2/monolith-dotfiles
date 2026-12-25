@@ -131,6 +131,7 @@ ShellRoot {
             } else if (root.action === "micfxunit") {
                 // the real apply path with DPDFNet: tests/test-shell.sh puts stub systemctl / pactl / pipewire on PATH
                 MicFx.found = { dpdfnet: { path: "/p/lib/ladspa/libdpdfnet_ladspa.so", extra: "/p/share/hushmic/models;/p/lib/hushmic/libonnxruntime.so;dpdfnet2", broken: "" } }
+                MicFx.checked = true
                 Settings.micFxSource = "alsa_input.test"
                 Settings.micNoiseEngine = "dpdfnet"
                 Settings.micNoise = true

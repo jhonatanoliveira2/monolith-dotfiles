@@ -346,7 +346,9 @@ Singleton {
         return p
     }
     function config(src) { return chain.config(src) }   // the whole pipewire -c file (tests/bench-micnoise.sh)
-    function schedule() { chain.schedule() }
+    // before the first answer of the plugin check the engines are unknown: the change is applied when it comes. With the
+    // noise suppression off no engine matters, so switching it off works even when the check never answers.
+    function schedule() { if (checked || !Settings.micNoise) chain.schedule(); else { booting = true; check() } }
     function check() { if (!checkProc.running) checkProc.running = true }
     property bool booting: false
     // the plugin check comes first: `wanted` depends on it
@@ -399,31 +401,43 @@ Singleton {
         makeStructure: () => root.structure()
         makeParams: () => root.liveParams()
     }
+    // What `micnoise.sh detect` printed. Without its last line ("cc") it failed or was cut short: nothing is known,
+    // so nothing changes. The unit of the last session goes on, instead of the effects being switched off because
+    // no engine was found. Returns whether the answer was complete.
+    property int checkFails: 0
+    Timer { id: checkAgain; interval: 4000; onTriggered: root.check() }
+    function detected(text) {
+        const f = {}, busy = []
+        let pm = "", aur = "", cc = ""
+        for (const line of text.split("\n")) {
+            const c = line.split("\t")
+            if (c.length < 2) continue
+            if (c[0] === "pm") pm = c[1]
+            else if (c[0] === "aur") aur = c[1]
+            else if (c[0] === "cc") cc = c[1]
+            else if (c[0] === "busy") busy.push(c[1])
+            else if (engineInfo(c[0])) f[c[0]] = { path: c[1], extra: c[2] || "", broken: c[3] || "" }
+        }
+        if (cc === "") return false
+        const changed = JSON.stringify(f) !== JSON.stringify(found)
+        found = f; root.pm = pm; aurHelper = aur; canBuild = cc === "1"; root.busy = busy
+        console.log("[micfx] engines: " + (Object.keys(f).map(k => k + (f[k].broken ? "(broken: " + f[k].broken + ")" : "")).join(" ") || "none")
+            + " (pm " + pm + (aur ? ", aur " + aur : "") + ")"
+            + (busy.length ? "; also running: " + busy.join(" ") : ""))
+        checked = true
+        // a plugin installed or removed changes the chain (a missing one is left out of it)
+        if (booting) { booting = false; chain.apply() }   // no-op when the unit already runs this config
+        else if (changed) schedule()
+        return true
+    }
     Process {
         id: checkProc
         command: ["bash", root.script, "detect"]
         stdout: StdioCollector {
             onStreamFinished: {
-                const f = {}, busy = []
-                let pm = "", aur = "", cc = false
-                for (const line of text.split("\n")) {
-                    const c = line.split("\t")
-                    if (c.length < 2) continue
-                    if (c[0] === "pm") pm = c[1]
-                    else if (c[0] === "aur") aur = c[1]
-                    else if (c[0] === "cc") cc = c[1] === "1"
-                    else if (c[0] === "busy") busy.push(c[1])
-                    else if (root.engineInfo(c[0])) f[c[0]] = { path: c[1], extra: c[2] || "", broken: c[3] || "" }
-                }
-                const changed = JSON.stringify(f) !== JSON.stringify(root.found)
-                root.found = f; root.pm = pm; root.aurHelper = aur; root.canBuild = cc; root.busy = busy
-                console.log("[micfx] engines: " + (Object.keys(f).map(k => k + (f[k].broken ? "(broken: " + f[k].broken + ")" : "")).join(" ") || "none")
-                    + " (pm " + pm + (aur ? ", aur " + aur : "") + ")"
-                    + (busy.length ? "; also running: " + busy.join(" ") : ""))
-                // a plugin installed or removed changes the chain (a missing one is left out of it)
-                if (root.booting) { root.booting = false; chain.apply() }   // no-op when the unit already runs this config
-                else if (changed) root.schedule()
-                root.checked = true
+                if (root.detected(text)) { root.checkFails = 0; return }
+                console.warn("[micfx] micnoise.sh detect gave no complete answer")
+                if (++root.checkFails <= 3) checkAgain.restart()
             }
         }
         onExited: code => { if (code !== 0) console.warn("[micfx] micnoise.sh detect exited with", code) }

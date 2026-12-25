@@ -127,7 +127,7 @@ Singleton {
                 e="$b/charge_control_end_threshold"; s="$b/charge_control_start_threshold"
                 [ -w "$e" ] || continue
                 if [ -w "$s" ] && [ "$(cat "$s")" -ge "$n" ]; then echo $((n - 5)) > "$s"; fi
-                echo "$n" > "$e"
+                echo "$n" > "$e" || exit 1      # refused by the firmware: said, and not kept for the next boot
             done
             # kept across boots: a udev rule where /etc is writable (Arch); on NixOS /etc/udev is generated from
             # the system configuration, so the value goes to /var/lib/monolith, applied by the NixOS module's udev rule
@@ -139,5 +139,9 @@ Singleton {
             esac`, "sh", String(Math.round(n))]
         limitWrite.running = true
     }
-    Process { id: limitWrite; onExited: limitRead.running = true }
+    // 126 = the password dialog was dismissed, 127 = not authorised; the menu goes back to the value in use
+    Process {
+        id: limitWrite
+        onExited: code => { if (code !== 0) Notifs.toast(Strings.t("limitFailed"), Strings.t("limitFailedBody")); limitRead.running = true }
+    }
 }

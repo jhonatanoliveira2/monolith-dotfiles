@@ -143,7 +143,7 @@ Item {
             text: Math.round(Battery.pct) + "%"
         }
         Chip {
-            visible: Media.player !== null && Media.title !== ""
+            visible: Settings.lockMedia && Media.player !== null && Media.title !== ""
             action: true
             glyph: Media.playing ? Theme.glyph.pause : Theme.glyph.play
             text: Media.title + (Media.artist ? "  ·  " + Media.artist : "")

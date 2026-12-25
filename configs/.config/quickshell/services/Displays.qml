@@ -62,12 +62,15 @@ Singleton {
         tick.restart()
         return true
     }
+    // kept once Hyprland has answered: a layout it refused is never saved
     function keep() {
-        tick.stop(); countdown = 0; previous = null
+        tick.stop(); countdown = 0
+        if (evalProc.running) { keepWanted = true; return }
+        previous = null
         mkdirProc.running = true            // then write the file
     }
     function revert() {
-        tick.stop(); countdown = 0
+        tick.stop(); countdown = 0; keepWanted = false
         const p = previous
         previous = null
         if (!p) return
@@ -82,9 +85,20 @@ Singleton {
             + monitors.map(spec).join("\n") + "\n" + primaryLua(primary) + "\n")
     }
 
+    property bool keepWanted: false          // Keep was pressed while Hyprland was still answering
+    property string nextEval: ""             // sent when the running command ends (the last one asked for wins)
     function evalLua(code) {
+        if (evalProc.running) { nextEval = code; return }
         evalProc.command = Config.hyprEval.concat([code])
         evalProc.running = true
+    }
+    function answered(code, text) {
+        if (nextEval !== "") { const next = nextEval; nextEval = ""; evalLua(next); return }
+        const keepNow = keepWanted
+        keepWanted = false
+        if (code === 0 && (text === "" || text === "ok")) { if (keepNow) keep(); return }
+        error = Strings.t("monRefused").replace("%1", text || ("hyprctl " + code))
+        if (pending) revert()
     }
 
     Timer {
@@ -104,6 +118,7 @@ Singleton {
         command: ["hyprctl", "monitors", "all", "-j"]
         stdout: StdioCollector {
             onStreamFinished: {
+                if (root.pending) return        // asked before a change: it would replace the layout waiting for Keep
                 let j
                 try { j = JSON.parse(text) } catch (e) { root.error = "hyprctl monitors: " + e; return }
                 root.monitors = j.map(m => ({
@@ -128,12 +143,15 @@ Singleton {
     Process {
         id: evalProc
         stdout: StdioCollector { id: evalOut }
-        onExited: code => { const t = evalOut.text.trim(); if (code !== 0 || (t !== "" && t !== "ok")) root.error = t || ("hyprctl " + code) }
+        onExited: code => Qt.callLater(root.answered, code, evalOut.text.trim())
     }
     Process {
         id: mkdirProc
         command: ["mkdir", "-p", Sys.hyprDir + "/generated"]
-        onExited: code => { if (code === 0) root.writeFile(); else root.error = "mkdir " + Sys.hyprDir + "/generated" }
+        onExited: code => { if (code === 0) root.writeFile(); else root.error = Strings.t("monNotSaved") + " (mkdir " + Sys.hyprDir + "/generated)" }
     }
-    FileView { id: genFile; path: root.file; blockWrites: true; printErrors: false }
+    FileView {
+        id: genFile; path: root.file; blockWrites: true; printErrors: false
+        onSaveFailed: err => root.error = Strings.t("monNotSaved") + " (" + FileViewError.toString(err) + ")"
+    }
 }

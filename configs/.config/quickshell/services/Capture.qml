@@ -82,12 +82,13 @@ Singleton {
         freezeLater.interval = menu ? 320 : Math.max(1, 320 - (Date.now() - hiddenAt))     // the card fades in 260 ms
         freezeLater.restart()
     }
+    property int grimTimeout: 5              // s: a grim that hangs would leave `busy` set and no capture possible
     property real hiddenAt: 0                // when the shell last hid one of its capture windows
     Timer { id: freezeLater; onTriggered: root.freezeNow() }
     function freezeNow() {
         freeze.next = run + "/frame-" + Date.now() + ".ppm"
-        freeze.exec(["sh", "-c", 'umask 077; mkdir -p "$1" && rm -f "$1"/frame-*.ppm && grim -t ppm -o "$2" "$3" '
-            + '&& hyprctl -j monitors && printf "\\n@@\\n" && hyprctl -j clients', "sh", run, screenName, freeze.next])
+        freeze.exec(["sh", "-c", 'umask 077; mkdir -p "$1" && rm -f "$1"/frame-*.ppm && timeout -k 1 "$4" grim -t ppm -o "$2" "$3" '
+            + '&& timeout 5 hyprctl -j monitors && printf "\\n@@\\n" && timeout 5 hyprctl -j clients', "sh", run, screenName, freeze.next, String(grimTimeout)])
     }
     function close() { if (open) hiddenAt = Date.now(); open = false }
 
@@ -169,7 +170,7 @@ Singleton {
 
     function shootLive(p) {
         live.job = p
-        live.exec(["sh", "-c", pick + 'grim -g "$g" "$f" && printf %s "$f"']
+        live.exec(["sh", "-c", pick + '{ timeout -k 1 ' + grimTimeout + ' grim -g "$g" "$f" || { rm -f "$f"; false; }; } && printf %s "$f"']
             .concat(pickArgs(p.rect, p.full, p.address, Shot.grimGeometry(p.rect, box.x, box.y))))
     }
     Process {

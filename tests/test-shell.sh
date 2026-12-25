@@ -779,6 +779,45 @@ gen="$HOME_DIR/.config/hypr/generated/settings.lua"
 grep -q 'kb_layout = "us"' "$gen" 2>/dev/null && grep -q 'kb_variant = "intl"' "$gen" &&
     ok "keyboard: generated/settings.lua has both" || ko "keyboard: generated/settings.lua has both"
 
+echo "== programs that fail or hang (tests/qml/audit.qml)"
+new_home
+astubs="$TMP/audit-stubs"; mkdir -p "$astubs"
+cat >"$astubs/hyprctl" <<'SH'
+#!/bin/sh
+w=$(printf '%s' "$*" | grep -o 'mode = "[0-9]*' | grep -o '[0-9]*$')
+[ -n "$w" ] && echo "$w" >>"$HOME/evals"
+case "$*" in
+    *9999x*) echo "error: invalid mode" ;;
+    *eval*) sleep 0.1; [ -n "$w" ] && echo "$w" >"$HOME/mode"; echo ok ;;
+    *monitors*) printf '[{ "name": "T-1", "width": %s, "height": 1080, "refreshRate": 60, "scale": 1, "transform": 0, "x": 0, "y": 0, "disabled": false, "availableModes": [] }]\n' "$(cat "$HOME/mode" 2>/dev/null || echo 1920)" ;;
+esac
+SH
+printf '#!/bin/sh\nexec sleep 30\n' >"$astubs/grim"
+printf '#!/bin/sh\nexit 126\n' >"$astubs/pkexec"
+chmod +x "$astubs"/*
+run_harness audit PATH="$astubs:$PATH" MONOLITH_NO_FX=1
+chmod 700 "$HOME_DIR/.config/hypr/generated" 2>/dev/null
+check "audit: loads without QML errors" no_qml_errors
+aexpect() { [[ $(result "$1") == "$2" ]] && ok "audit: $3" || ko "audit: $3 (got '$(result "$1")', want '$2')"; }
+aexpect refused "false/1920/0/true" "a monitor layout Hyprland refuses goes back by itself and says why"
+aexpect keptTooSoon "false/1920/true" "Keep pressed before Hyprland answered: a refused layout is not kept"
+aexpect file_none absent "... nor saved"
+aexpect accepted "true/1280/" "a layout it accepts waits for Keep"
+aexpect kept "false/" "Keep ends the countdown"
+aexpect file_kept 'mode = "1280x1080' "... and saves it"
+aexpect reverted "false/1280" "Revert pressed before the answer goes back"
+[[ $(grep -A1 1600 "$HOME_DIR/evals" 2>/dev/null | tail -n 1) == 1280 ]] && ok "audit: ... in Hyprland as well (sent after the first command)" || ko "audit: ... in Hyprland as well ($(tr '\n' ' ' <"$HOME_DIR/evals"))"
+aexpect notWritten true "a layout that cannot be saved says so"
+aexpect grim "false/A captura falhou" "a grim that hangs is given up, and the next capture is possible"
+aexpect limit "Limite de carga não alterado" "a cancelled password dialog says the charge limit did not change"
+aexpect detect true/true "the noise engines found are used"
+aexpect detectFailed false/true "a check that fails does not switch the microphone effects off"
+aexpect detectCut false/true "... nor one that was cut short"
+aexpect detectGone true/false "an engine that was removed does"
+aexpect lockMedia profile/true "Settings > Profile can hide the music on the lock screen (shown by default)"
+check "audit: the lock screen follows it" grep -q 'visible: Settings.lockMedia && ' "$SHELL_DIR/lock/LockDefault.qml"
+check "audit: hypridle never switches the computer off" bash -c '! grep -q poweroff "$1"' _ "$ROOT/configs/.config/hypr/hypridle.conf"
+
 echo "== text from outside, Bluetooth prompts, event streams (tests/qml/safety.qml)"
 new_home
 run_harness safety MONOLITH_BT_AGENT=0
