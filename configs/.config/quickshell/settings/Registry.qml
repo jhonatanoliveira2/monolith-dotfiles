@@ -428,10 +428,10 @@ Singleton {
 
         // ── input ──
         { page: "input", cat: "keyboard", id: "kbLayout", type: "text", label: ["Layout do teclado", "Keyboard layout"], kw: "keyboard teclado layout us br",
-          get: () => String(Sys.values.kbLayout || ""), set: v => Sys.setValue("kbLayout", v) },
+          get: () => Sys.kbShown("kbLayout"), set: v => Sys.setValue("kbLayout", v), error: () => Sys.kbError("kbLayout") },
         { page: "input", cat: "keyboard", id: "kbVariant", type: "text", label: ["Variante (ex.: intl; vazio = padrão)", "Variant (e.g. intl; empty = default)"],
           kw: "keyboard teclado variante variant intl internacional international altgr dvorak colemak acentos accents",
-          get: () => String(Sys.values.kbVariant || ""), set: v => Sys.setValue("kbVariant", v) },
+          get: () => Sys.kbShown("kbVariant"), set: v => Sys.setValue("kbVariant", v), error: () => Sys.kbError("kbVariant") },
         hsld("input", "keyboard", "repeatRate", ["Taxa de repetição", "Repeat rate"], "keyboard teclado", 5, 80, 1, "/s"),
         hsld("input", "keyboard", "repeatDelay", ["Atraso da repetição", "Repeat delay"], "keyboard teclado", 100, 1000, 50, "ms"),
         sld("input", "mouse", "sensitivity", ["Sensibilidade do mouse", "Mouse sensitivity"], "pointer cursor velocidade speed", -10, 10, 1, "", () => Math.round(root.sys("sensitivity") * 10), v => Sys.setValue("sensitivity", v / 10)),

@@ -7,6 +7,7 @@ Rectangle {
     id: row
     required property var entry
     property bool crumb: false
+    readonly property string error: entry.error ? entry.error() : ""    // why the value typed is not in use
     readonly property bool isSlider: entry.type === "slider"
     property var drag: null                        // value while dragging (null = not dragging)
     readonly property var cur: drag !== null ? drag : (entry.get ? entry.get() : 0)
@@ -21,7 +22,8 @@ Rectangle {
     Column {
         anchors { left: parent.left; leftMargin: 12; verticalCenter: parent.verticalCenter }
         Txt { text: Registry.text(row.entry); color: Theme.foreground; width: row.width * 0.45 }
-        Txt { visible: row.crumb; text: Labels.t("page_" + row.entry.page); color: Theme.grayMid; font.pixelSize: Theme.small; width: row.width * 0.45 }
+        Txt { visible: row.error !== ""; text: row.error; color: Theme.alert; font.pixelSize: Theme.small; width: row.width - 220 }
+        Txt { visible: row.crumb && row.error === ""; text: Labels.t("page_" + row.entry.page); color: Theme.grayMid; font.pixelSize: Theme.small; width: row.width * 0.45 }
     }
 
     Loader {
@@ -62,7 +64,7 @@ Rectangle {
     Component {
         id: tx
         Rectangle {
-            width: 180; height: 26; color: "transparent"; border.width: 1; border.color: input.activeFocus ? Theme.white : Theme.line
+            width: 180; height: 26; color: "transparent"; border.width: 1; border.color: row.error !== "" ? Theme.alert : input.activeFocus ? Theme.white : Theme.line
             TextInput {
                 id: input
                 anchors { fill: parent; leftMargin: 8; rightMargin: 8 }

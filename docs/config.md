@@ -100,8 +100,8 @@ Microphone, Widgets, Notifications, Network, Bluetooth, Power (laptops only), St
 - **Input** has the keyboard layout (`us`) and its variant (`intl`): the same as `kb_layout` and `kb_variant` in
   `hypr/modules/input.lua`, which they override. Press Enter to apply. For several layouts, separate them with commas in both fields
   (`us,br` and `intl,`). Changing a layout clears its variant, because variants belong to a layout.
-  `localectl list-x11-keymap-variants us` lists the variants of `us`. With a name that does not exist, Hyprland
-  falls back to plain `us`.
+  `localectl list-x11-keymap-variants us` lists the variants of `us`. A variant the layout does not have
+  is refused: the field says so and the layout runs without one.
 - **Effect persistence**: each chain is a PipeWire filter-chain run by a systemd user unit
   (`~/.config/systemd/user/monolith-micfx.service` / `monolith-audiofx.service`, `WantedBy=pipewire.service`)
   that reads `~/.local/state/quickshell-monolith/micfx.conf` / `audiofx.conf`. Every change is saved at once and

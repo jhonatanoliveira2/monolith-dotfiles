@@ -149,9 +149,12 @@ Singleton {
     function apply(entries) {            // entries: { key: value }
         const flat = flatOf(entries)
         if (!Object.keys(flat).length) return
+        // a command still running would swallow this one: it is sent when that one ends
+        if (applyProc.running) { queued = Object.assign({}, queued, entries); return }
         applyProc.command = Config.hyprEval.concat(["hl.config(" + luaTable(flat, false) + ")"])
         applyProc.running = true
     }
+    property var queued: null
 
     function parse(j, type) {
         let v = 0
@@ -165,21 +168,26 @@ Singleton {
     }
 
     function refresh() {
+        readEarly = applyProc.running
         readProc.running = true
         darkProc.running = true
     }
 
     function setValue(key, value) {
         const v = validate(key, value)
+        if (key === "kbLayout" || key === "kbVariant") return setKeyboard(key, String(value).trim(), v)
         if (v === undefined) { lastError = key + ": " + String(value); return false }
         lastError = ""
-        const e = key === "kbLayout" || key === "kbVariant" ? keyboard(key, v) : { [key]: v }
+        commit({ [key]: v })
+        return true
+    }
+    function commit(e) {                     // in use, remembered across restarts, and written for Hyprland
         values = Object.assign({}, values, e)
         apply(e)
-        if (persisted.indexOf(key) >= 0) Settings[key] = Number(v)      // remembered across restarts
-        else Settings.overrides = Object.assign({}, Settings.overrides, e)
+        for (const k in e) if (persisted.indexOf(k) >= 0) Settings[k] = Number(e[k])
+        const rest = Object.keys(e).filter(k => persisted.indexOf(k) < 0)
+        if (rest.length) Settings.overrides = Object.assign({}, Settings.overrides, ...rest.map(k => ({ [k]: e[k] })))
         writeSoon.restart()
-        return true
     }
     // Layout and variant are one choice for XKB: a pair that does not exist ("br" + "intl", or "us(intl)" + "intl")
     // gives no keymap at all. So both are written together: a new layout drops the variant of the one it replaces,
@@ -195,11 +203,67 @@ Singleton {
         const kept = v.split(",").map((l, i) => l === oldLayouts[i] && l.indexOf("(") < 0 ? oldVariants[i] || "" : "")
         return { kbLayout: v, kbVariant: kept.join(",").replace(/,+$/, "") }
     }
+    // What was typed and could not be used, by key: { kbVariant: { text, layout } }. The field keeps showing it, with
+    // the reason, until it is corrected; meanwhile the layout runs without a variant (or the layout stays as it was).
+    property var kbBad: ({})
+    property string kbTyped: ""
+    readonly property bool kbChecking: kbCheck.running
+    function kbShown(key) { return kbBad[key] ? kbBad[key].text : String(values[key] || "") }
+    function kbError(key) {
+        const b = kbBad[key]
+        return !b ? "" : key === "kbLayout" ? Strings.t("kbNoLayout") : Strings.t("kbNoVariant").replace("%1", b.layout)
+    }
+    function setKeyboard(key, text, v) {
+        if (v === undefined) { kbAnswer(key, text, null, []); return false }
+        const e = keyboard(key, v)
+        checkKeyboard(key, text, e.kbLayout || String(values.kbLayout || ""), e.kbVariant)
+        return true
+    }
+    // Asks libxkbcommon about each layout and each layout with its variant: Hyprland falls back to plain "us" on a
+    // pair that does not exist, and says nothing. Without xkbcli the pair is used as it is. The last line names the
+    // question: a check cut short by the next one (typed again at once) is not taken for its answer.
+    function checkKeyboard(key, text, layout, variant) {
+        const vs = variant.split(","), args = []
+        layout.split(",").forEach((l, i) => args.push(l, vs[i] || ""))
+        const id = (kbCheck.job ? kbCheck.job.id : 0) + 1
+        kbCheck.job = { id: id, key: key, text: text, layout: layout, variant: variant }
+        kbCheck.exec(["sh", "-c", 'id=$1; shift; command -v xkbcli >/dev/null || { echo "end $id"; exit 0; }; t() { timeout 5 xkbcli compile-keymap --layout "$1" --variant "$2" >/dev/null 2>&1; }; '
+            + 'while [ $# -gt 1 ]; do if t "$1" "$2"; then echo ok; elif [ -n "$2" ] && t "$1" ""; then echo variant; else echo layout; fi; shift 2; done; echo "end $id"', "sh", String(id)].concat(args))
+    }
+    function kbAnswer(key, text, job, lines) {
+        const bad = Object.assign({}, kbBad)
+        delete bad[key]
+        if (!job || lines.indexOf("layout") >= 0) {
+            // not a layout: the one in use stays. Text that cannot be a variant: the layout runs without one
+            const layout = String(values.kbLayout || "")
+            bad[key] = { text: text, layout: layout }
+            kbBad = bad
+            if (key === "kbVariant" && String(values.kbVariant || "") !== "") commit({ kbVariant: "" })
+            return
+        }
+        const layouts = job.layout.split(",")
+        const wrong = layouts.filter((l, i) => lines[i] === "variant")
+        if (wrong.length) bad.kbVariant = { text: text, layout: wrong.join(", ") }
+        else delete bad.kbVariant            // a new layout leaves no wrong variant behind
+        kbBad = bad
+        const e = { kbVariant: job.variant.split(",").map((x, i) => lines[i] === "variant" ? "" : x).join(",").replace(/^,+$/, "") }
+        if (job.layout !== "") e.kbLayout = job.layout
+        commit(e)
+    }
+    Process {
+        id: kbCheck
+        property var job: null
+        stdout: StdioCollector { onStreamFinished: {
+            const j = kbCheck.job, lines = text.split("\n").filter(l => l)
+            if (j && lines.pop() === "end " + j.id) root.kbAnswer(j.key, j.text, j, lines)
+        } }
+    }
     function toggle(key) { setValue(key, values[key] ? 0 : 1) }
     // Forget a choice: Hyprland's own config takes over again after the reload.
     function resetAll() {
         for (const k of persisted) Settings[k] = -1
         Settings.overrides = ({})
+        kbBad = ({})
         writeSoon.restart()
         reloadAfterWrite = true
     }
@@ -291,7 +355,13 @@ Singleton {
 
     Connections {
         target: Settings
-        function onLoadedOnce() { root.syncBlur(); root.reapply(); if (Object.keys(root.chosen()).length) writeSoon.restart() }
+        function onLoadedOnce() {
+            root.syncBlur(); root.reapply()
+            const c = root.chosen()
+            if (Object.keys(c).length) writeSoon.restart()
+            // a pair saved before it was checked, or a file edited by hand
+            if (c.kbLayout && c.kbVariant) root.checkKeyboard("kbVariant", c.kbVariant, c.kbLayout, c.kbVariant)
+        }
     }
     // `hyprctl reload` re-runs hyprland.lua and drops runtime changes: put the menu's choices back.
     Connections {
@@ -303,8 +373,16 @@ Singleton {
     Process {
         id: applyProc
         stdout: StdioCollector { id: applyOut }
-        onExited: code => { const t = applyOut.text.trim(); if (code !== 0 || (t !== "" && t !== "ok")) root.lastError = t || ("hyprctl " + code) }
+        onExited: code => { const t = applyOut.text.trim(); if (code !== 0 || (t !== "" && t !== "ok")) root.lastError = t || ("hyprctl " + code); Qt.callLater(root.applied) }
     }
+    // What a page read while the choices were still being applied (the Settings opened as the shell starts) is old
+    function applied() {
+        const q = queued
+        queued = null
+        if (q) apply(q)
+        else if (readEarly) refresh()
+    }
+    property bool readEarly: false
 
     // every option in one process: hyprctl --batch "j/getoption a; j/getoption b; …"
     Process {

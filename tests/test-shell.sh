@@ -758,26 +758,50 @@ uexpect authEnded "false/false/true" "a request that ends while the dialog is up
 
 echo "== keyboard layout and variant (tests/qml/keyboard.qml)"
 new_home
-run_harness keyboard
+kstubs="$TMP/kb-stubs"; mkdir -p "$kstubs"
+cat >"$kstubs/xkbcli" <<'SH'
+#!/bin/sh
+case "$3/$5" in us/ | br/ | de/ | ie/ | "us(intl)/" | us/intl | us/altgr-intl | br/abnt2 | ie/CloGaelach) ;; *) exit 1 ;; esac
+SH
+printf '#!/bin/sh\necho ok\n' >"$kstubs/hyprctl"
+chmod +x "$kstubs"/*
+printf '{ "language": "en", "overrides": { "kbLayout": "br", "kbVariant": "intl" } }\n' >"$STATE/settings.json"      # saved by an older version
+run_harness keyboard PATH="$kstubs:$PATH"
 check "keyboard: loads without QML errors" no_qml_errors
+# <in use>|<shown in the fields>|<reason>
 kbexpect() { [[ $(result "$1") == "$2" ]] && ok "keyboard: $3" || ko "keyboard: $3 (got '$(result "$1")', want '$2')"; }
+nolayout="No such layout. The previous one is still in use."
+novariant() { echo "No such variant for $1. Using the default."; }
 kbexpect field input/keyboard "Settings > Input has a variant field"
 kbexpect found true "a search for intl finds it"
-kbexpect set us/intl "a variant is set, without the spaces around it"
-kbexpect clear us/ "an empty field takes the variant away"
-kbexpect mixedCase ie/CloGaelach "a variant's name may have capitals"
-kbexpect bad us/intl "text that cannot be a variant changes nothing"
-kbexpect otherLayout br/ "another layout does not inherit the variant (br has no intl)"
-kbexpect sameLayout us/intl "the same layout again keeps it"
-kbexpect addLayout us,br/intl "a layout added after it keeps it"
-kbexpect secondLayout de,br/,abnt2 "each layout of a list has its own variant"
-kbexpect inLayout "us(intl)/" "a variant written in the layout, us(intl), replaces the field's"
-kbexpect overLayout us,br/altgr-intl "... and the field replaces the one written in the layout"
-kbexpect clearInLayout "us(intl)/" "an empty field leaves us(intl) as it is"
+kbexpect startup "br/|br/intl|$(novariant br)|{\"kbLayout\":\"br\",\"kbVariant\":\"\"}" "a wrong pair already saved is noticed at the start: no variant is used, the field says why"
+kbexpect set "us/intl|us/intl|" "a variant is set, without the spaces around it"
+kbexpect clear "us/|us/|" "an empty field takes the variant away"
+kbexpect mixedCase "ie/CloGaelach|ie/CloGaelach|" "a variant's name may have capitals"
+kbexpect otherLayout "br/|br/|" "another layout does not inherit the variant (br has no intl)"
+kbexpect sameLayout "us/intl|us/intl|" "the same layout again keeps it"
+kbexpect addLayout "us,br/intl|us,br/intl|" "a layout added after it keeps it"
+kbexpect secondLayout "de,br/,abnt2|de,br/,abnt2|" "each layout of a list has its own variant"
+kbexpect inLayout "us(intl)/|us(intl)/|" "a variant written in the layout, us(intl), replaces the field's"
+kbexpect overLayout "us,br/altgr-intl|us,br/altgr-intl|" "... and the field replaces the one written in the layout"
+kbexpect clearInLayout "us(intl)/|us(intl)/|" "an empty field leaves us(intl) as it is"
+kbexpect noVariant "br/|br/intl|$(novariant br)" "a variant the layout does not have: the default runs, the field keeps the text and says why"
+kbexpect twice "br/abnt2|br/abnt2|" "typed again before the answer: the last one is the one used"
+kbexpect reset "true/" "Reset changes clears a refused variant"
+kbexpect noVariantAfter "br/|br/nope|$(novariant br)" "... also when a good one was in use"
+kbexpect halfVariant "us,br/intl,|us,br/intl,nope|$(novariant br)" "in a list only the wrong one is left out"
+kbexpect garbage "us/|us/x\" })|$(novariant us)" "text that cannot be a variant is refused the same way"
+kbexpect corrected "br/abnt2|br/abnt2|" "a right variant clears the reason"
+kbexpect noLayout "us/intl|xx/intl|$nolayout" "a layout that does not exist changes nothing"
+kbexpect garbageLayout "us/intl|../us/intl|$nolayout" "... nor text that cannot be a layout"
 kbexpect saved us/intl "both are saved together"
 gen="$HOME_DIR/.config/hypr/generated/settings.lua"
 grep -q 'kb_layout = "us"' "$gen" 2>/dev/null && grep -q 'kb_variant = "intl"' "$gen" &&
     ok "keyboard: generated/settings.lua has both" || ko "keyboard: generated/settings.lua has both"
+new_home
+mkdir -p "$TMP/nokb"; for t in sh bash cat mkdir timeout env sed grep dbus-run-session dbus-daemon hyprctl; do ln -sf "$(command -v "$t")" "$TMP/nokb/$t"; done
+run_harness keyboard PATH="$TMP/nokb"
+kbexpect noVariant "br/intl|br/intl|" "without xkbcli the pair is used as it is"
 
 echo "== programs that fail or hang (tests/qml/audit.qml)"
 new_home
