@@ -756,6 +756,29 @@ uexpect authUp "true/true" "the authentication window comes up with a request wa
 uexpect authPrompt "true/Verification code" "PAM's standard password prompt is shown in the shell's language, any other prompt as it came"
 uexpect authEnded "false/false/true" "a request that ends while the dialog is up (caller gone) keeps its last message, reads nothing from the null flow"
 
+echo "== keyboard layout and variant (tests/qml/keyboard.qml)"
+new_home
+run_harness keyboard
+check "keyboard: loads without QML errors" no_qml_errors
+kbexpect() { [[ $(result "$1") == "$2" ]] && ok "keyboard: $3" || ko "keyboard: $3 (got '$(result "$1")', want '$2')"; }
+kbexpect field input/keyboard "Settings > Input has a variant field"
+kbexpect found true "a search for intl finds it"
+kbexpect set us/intl "a variant is set, without the spaces around it"
+kbexpect clear us/ "an empty field takes the variant away"
+kbexpect mixedCase ie/CloGaelach "a variant's name may have capitals"
+kbexpect bad us/intl "text that cannot be a variant changes nothing"
+kbexpect otherLayout br/ "another layout does not inherit the variant (br has no intl)"
+kbexpect sameLayout us/intl "the same layout again keeps it"
+kbexpect addLayout us,br/intl "a layout added after it keeps it"
+kbexpect secondLayout de,br/,abnt2 "each layout of a list has its own variant"
+kbexpect inLayout "us(intl)/" "a variant written in the layout, us(intl), replaces the field's"
+kbexpect overLayout us,br/altgr-intl "... and the field replaces the one written in the layout"
+kbexpect clearInLayout "us(intl)/" "an empty field leaves us(intl) as it is"
+kbexpect saved us/intl "both are saved together"
+gen="$HOME_DIR/.config/hypr/generated/settings.lua"
+grep -q 'kb_layout = "us"' "$gen" 2>/dev/null && grep -q 'kb_variant = "intl"' "$gen" &&
+    ok "keyboard: generated/settings.lua has both" || ko "keyboard: generated/settings.lua has both"
+
 echo "== text from outside, Bluetooth prompts, event streams (tests/qml/safety.qml)"
 new_home
 run_harness safety MONOLITH_BT_AGENT=0

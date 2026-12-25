@@ -69,6 +69,7 @@ Singleton {
         noWarps: { opt: "cursor:no_warps", type: "bool" },
         // input
         kbLayout: { opt: "input:kb_layout", type: "str", pattern: /^[a-z]{2,3}(\([a-z0-9_-]+\))?(,[a-z]{2,3}(\([a-z0-9_-]+\))?)*$/ },
+        kbVariant: { opt: "input:kb_variant", type: "str", pattern: /^[A-Za-z0-9_-]*(,[A-Za-z0-9_-]*)*$/ },   // one per layout; empty = the layout's own
         followMouse: { opt: "input:follow_mouse", type: "int", min: 0, max: 3 },
         repeatRate: { opt: "input:repeat_rate", type: "int", min: 1, max: 100 },
         repeatDelay: { opt: "input:repeat_delay", type: "int", min: 100, max: 2000 },
@@ -172,12 +173,27 @@ Singleton {
         const v = validate(key, value)
         if (v === undefined) { lastError = key + ": " + String(value); return false }
         lastError = ""
-        values = Object.assign({}, values, { [key]: v })
-        apply({ [key]: v })
+        const e = key === "kbLayout" || key === "kbVariant" ? keyboard(key, v) : { [key]: v }
+        values = Object.assign({}, values, e)
+        apply(e)
         if (persisted.indexOf(key) >= 0) Settings[key] = Number(v)      // remembered across restarts
-        else Settings.overrides = Object.assign({}, Settings.overrides, { [key]: v })
+        else Settings.overrides = Object.assign({}, Settings.overrides, e)
         writeSoon.restart()
         return true
+    }
+    // Layout and variant are one choice for XKB: a pair that does not exist ("br" + "intl", or "us(intl)" + "intl")
+    // gives no keymap at all. So both are written together: a new layout drops the variant of the one it replaces,
+    // and a variant replaces the one written in the layout.
+    function keyboard(key, v) {
+        const oldLayouts = String(values.kbLayout || "").split(",")
+        const oldVariants = String(values.kbVariant || "").split(",")
+        if (key === "kbVariant") {
+            const own = v.split(",")
+            const layouts = oldLayouts.map((l, i) => own[i] ? l.replace(/\(.*\)$/, "") : l).join(",")
+            return layouts ? { kbLayout: layouts, kbVariant: v } : { kbVariant: v }
+        }
+        const kept = v.split(",").map((l, i) => l === oldLayouts[i] && l.indexOf("(") < 0 ? oldVariants[i] || "" : "")
+        return { kbLayout: v, kbVariant: kept.join(",").replace(/,+$/, "") }
     }
     function toggle(key) { setValue(key, values[key] ? 0 : 1) }
     // Forget a choice: Hyprland's own config takes over again after the reload.

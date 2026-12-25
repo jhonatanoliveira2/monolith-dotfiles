@@ -97,6 +97,11 @@ Microphone, Widgets, Notifications, Network, Bluetooth, Power (laptops only), St
   two headphone effects: the virtualizer (moves the music away: less direct sound, softer highs and reverb) and
   **8D** (the music circles the head, with an adjustable time per turn). The output **Monolith Audio** becomes the default while the effects are
   on, and picking another output changes the device it plays into.
+- **Input** has the keyboard layout (`us`) and its variant (`intl`): the same as `kb_layout` and `kb_variant` in
+  `hypr/modules/input.lua`, which they override. Press Enter to apply. For several layouts, separate them with commas in both fields
+  (`us,br` and `intl,`). Changing a layout clears its variant, because variants belong to a layout.
+  `localectl list-x11-keymap-variants us` lists the variants of `us`. With a name that does not exist, Hyprland
+  falls back to plain `us`.
 - **Effect persistence**: each chain is a PipeWire filter-chain run by a systemd user unit
   (`~/.config/systemd/user/monolith-micfx.service` / `monolith-audiofx.service`, `WantedBy=pipewire.service`)
   that reads `~/.local/state/quickshell-monolith/micfx.conf` / `audiofx.conf`. Every change is saved at once and

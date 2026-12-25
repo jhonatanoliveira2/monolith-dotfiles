@@ -98,6 +98,11 @@ Menu `Super` → **Configurações** (ou `qs ipc call shell settings <página>`)
   (afasta a música: menos som direto, agudos mais suaves e reverberação) e o **8D** (a música gira pela cabeça, com
   o tempo de cada volta ajustável), ambos para fones. A saída **Monolith Audio** vira a
   padrão enquanto os efeitos estão ligados, e escolher outra saída muda o dispositivo para onde o som vai.
+- **Entrada** tem o layout do teclado (`us`) e a variante dele (`intl`): o mesmo que `kb_layout` e `kb_variant` em
+  `hypr/modules/input.lua`, e valem por cima do arquivo. Aperte Enter para aplicar. Para vários layouts, separe por vírgula nos dois
+  campos (`us,br` e `intl,`). Trocar um layout apaga a variante dele, porque cada variante pertence a um layout.
+  `localectl list-x11-keymap-variants us` lista as variantes de `us`. Com um nome que não existe, o Hyprland volta
+  para o `us` simples.
 - **Persistência dos efeitos**: cada cadeia é um filter-chain do PipeWire rodado por uma unit de usuário do
   systemd (`~/.config/systemd/user/monolith-micfx.service` / `monolith-audiofx.service`,
   `WantedBy=pipewire.service`) que lê `~/.local/state/quickshell-monolith/micfx.conf` / `audiofx.conf`. Toda
