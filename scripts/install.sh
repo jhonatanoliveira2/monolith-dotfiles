@@ -26,6 +26,8 @@ source "$SCRIPT_DIR/lib/packages.sh"
 source "$SCRIPT_DIR/lib/distro.sh"
 # shellcheck source=lib/nvidia.sh
 source "$SCRIPT_DIR/lib/nvidia.sh"
+# shellcheck source=lib/default-apps.sh
+source "$SCRIPT_DIR/lib/default-apps.sh"
 
 TOTAL_STEPS=7
 OPT_LANG="" OPT_YES=0 OPT_DRY=0 OPT_NO_DEPS=0 OPT_OPTIONAL=0 OPT_NO_OPTIONAL=0 OPT_NO_AUR=0
@@ -829,6 +831,73 @@ configure_bluetooth() {
     fi
 }
 
+# da_backup <plan>: the files of the plan ("replace|new<TAB>path") go to this run's backup, or to one of their own when
+# the run made none. One per run: restore.sh takes the newest, so a second one would hide the configurations' own.
+da_backup() {
+    local status rel
+    if [[ -z $BACKUP_DIR ]]; then
+        BACKUP_DIR=$(bash "$SCRIPT_DIR/backup.sh" --plan "$1" --porcelain --lang "$MONOLITH_LANG") || BACKUP_DIR=""
+        [[ -n $BACKUP_DIR ]]
+        return
+    fi
+    while IFS=$'\t' read -r status rel; do
+        if [[ $status == replace ]]; then
+            mkdir -p -- "$BACKUP_DIR/files/${rel%/*}" && cp -a -- "$TARGET_HOME/$rel" "$BACKUP_DIR/files/$rel" || return 1
+            [[ -L $TARGET_HOME/$rel ]] || cmp -s -- "$TARGET_HOME/$rel" "$BACKUP_DIR/files/$rel" || return 1
+        fi
+        printf '%s\t%s\n' "$status" "$rel" >>"$BACKUP_DIR/manifest.tsv" || return 1
+    done <"$1"
+}
+
+# Default apps (lib/default-apps.sh): asks, then fills only the types that have no app chosen and whose app is
+# installed. Never with --yes. The old mimeapps.list goes to this run's backup first.
+configure_default_apps() {
+    local rel=.config/mimeapps.list micro=.local/share/applications/monolith-micro.desktop names list tmp plan f
+    list=$TARGET_HOME/$rel
+    (( ! OPT_YES )) || return 0
+    if [[ -L $list || ( -e $list && ! -w $list ) ]]; then
+        ui_dim "$(t apps.linked)"
+        return 0
+    fi
+    da_plan "$TARGET_HOME" || { warn_later "$(t apps.failed)"; return 0; }
+    (( ${#DA_NEW[@]} )) || return 0
+    names=$(printf '%s, ' "${DA_USED[@]}"); names=${names%, }
+    if (( OPT_DRY )); then
+        ui_info "$(t apps.would "$names" "${#DA_NEW[@]}")"
+        return 0
+    fi
+    ui_confirm "$(t apps.ask "$names" "${#DA_NEW[@]}")" y || return 0
+
+    # what this step writes: a new file, or one kept in the backup first
+    plan=$(mktemp) || { warn_later "$(t apps.failed)"; return 0; }
+    for f in "$rel" "$micro"; do
+        [[ $f == "$rel" || " ${DA_USED[*]} " == *" micro "* ]] || continue
+        if [[ $f == "$micro" ]] && da_micro_entry | cmp -s -- - "$TARGET_HOME/$f"; then continue; fi
+        if [[ -e $TARGET_HOME/$f || -L $TARGET_HOME/$f ]]; then printf 'replace\t%s\n' "$f"; else printf 'new\t%s\n' "$f"; fi
+    done >"$plan"
+    if ! da_backup "$plan"; then rm -f -- "$plan"; warn_later "$(t apps.failed)"; return 0; fi
+
+    if grep -qF "$micro" "$plan"; then
+        tmp="$TARGET_HOME/$micro.monolith-tmp.$$"
+        if ! { mkdir -p -- "$TARGET_HOME/${micro%/*}" && da_micro_entry >"$tmp" && mv -fT -- "$tmp" "$TARGET_HOME/$micro"; }; then
+            rm -f -- "$tmp" "$plan"
+            warn_later "$(t apps.failed)"
+            return 0
+        fi
+    fi
+    rm -f -- "$plan"
+    tmp="$list.monolith-tmp.$$"
+    mkdir -p -- "${list%/*}" || { warn_later "$(t apps.failed)"; return 0; }
+    # a copy first, so the new file keeps the old one's permissions
+    if { [[ ! -e $list ]] || cp -p -- "$list" "$tmp"; } && da_merge "$list" >"$tmp" && mv -fT -- "$tmp" "$list"; then
+        log INFO "default apps set: ${DA_NEW[*]}"
+        ui_ok "$(t apps.done "$names")"
+    else
+        rm -f -- "$tmp"
+        warn_later "$(t apps.failed)"
+    fi
+}
+
 # The theme chosen (scripts/nothing-theme.sh): Nothing turns it on; default turns it off when it was on; with
 # no choice, a Nothing theme already on is brought up to date from this checkout (renderer, cursor, icons...).
 # "on --refresh" keeps the parts chosen before.
@@ -861,6 +930,7 @@ step_verify() {
         configure_vscode
         configure_bluetooth
         configure_quickshell
+        configure_default_apps
         configure_nothing
         return 0
     fi
@@ -887,6 +957,7 @@ step_verify() {
     configure_vscode
     configure_bluetooth
     configure_quickshell
+    configure_default_apps
     configure_nothing
     printf '\n'
     bash "$SCRIPT_DIR/check-dependencies.sh" --section advice --where target ${OPT_NO_COLOR:+--no-color} || true

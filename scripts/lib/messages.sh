@@ -175,6 +175,11 @@ _m vscode.failed "Could not set up VS Code (offline?). Run ~/.local/bin/monolith
 _m shell.ready "Quickshell configuration deployed (~/.config/quickshell)." "Configuração do Quickshell instalada (~/.config/quickshell)."
 _m shell.no_binary "Quickshell is not installed: install the 'quickshell' package (AUR/extra) to use the new shell." "O Quickshell não está instalado: instale o pacote 'quickshell' (AUR/extra) para usar o novo shell."
 _m shell.ask_switch "Waybar is running. Stop it and start Quickshell now?" "A Waybar está em execução. Encerrá-la e iniciar o Quickshell agora?"
+_m apps.ask "Open files with the installed apps (%s)? Only the %s file types without an app chosen by you change" "Abrir arquivos com os aplicativos instalados (%s)? Só mudam os %s tipos de arquivo sem um aplicativo escolhido por você"
+_m apps.would "Would set the default apps (%s) for the %s file types without one." "Definiria os aplicativos padrão (%s) para os %s tipos de arquivo sem um."
+_m apps.done "Default apps set: %s (~/.config/mimeapps.list)." "Aplicativos padrão definidos: %s (~/.config/mimeapps.list)."
+_m apps.linked "Default apps left alone: ~/.config/mimeapps.list is a link or read-only." "Aplicativos padrão mantidos: ~/.config/mimeapps.list é um link ou somente leitura."
+_m apps.failed "Could not set the default apps (your choices were not changed)." "Não foi possível definir os aplicativos padrão (as suas escolhas não mudaram)."
 _m shell.started "Quickshell started (Waybar stopped)." "Quickshell iniciado (Waybar encerrada)."
 
 # ---- restore ----------------------------------------------------------------------------

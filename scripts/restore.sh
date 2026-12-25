@@ -90,6 +90,12 @@ trap 'rm -f "$plan"' EXIT
 for rel in "${RESTORE[@]}"; do
     [[ -e $TARGET_HOME/$rel || -L $TARGET_HOME/$rel ]] && printf 'replace\t%s\n' "$rel"
 done >"$plan"
+if (( REMOVE_NEW )); then
+    # also what is about to be deleted: it may have been changed since (mimeapps.list collects the user's choices)
+    for rel in "${NEWFILES[@]}"; do
+        [[ -e $TARGET_HOME/$rel || -L $TARGET_HOME/$rel ]] && printf 'replace\t%s\n' "$rel"
+    done >>"$plan"
+fi
 if [[ -s $plan ]]; then
     pre=$(bash "$SCRIPT_DIR/backup.sh" --plan "$plan" --porcelain --lang "$MONOLITH_LANG")
     ui_ok "$(t restore.pre_backup "$pre")"

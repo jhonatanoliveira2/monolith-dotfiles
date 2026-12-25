@@ -134,6 +134,73 @@ check "an icon theme picked by the user is kept" test "$(grep -c "icon-theme Mon
 check "second run reports nothing to copy" grep -q "Nothing to copy" "$TMP/second.out"
 [[ $(backups | wc -l) == "$n_before" ]] && ok "second run created no new backup" || ko "second run created a backup"
 
+echo "== default apps (asked; never with --yes)"
+check "the table is the one of nix/default-apps.nix" bash -c '
+    source "$0/scripts/lib/default-apps.sh"
+    nix=$(sed "s/#.*//" "$0/nix/default-apps.nix" | awk '"'"'
+        / = map \(t: "/ { split($0, a, "\""); prefix = a[2]; sub(/\$.*/, "", prefix); group = $1; next }
+        / = \[$/ { prefix = ""; group = $1; next }
+        /^  \]/ { group = ""; next }
+        group != "" && group != "web" { n = split($0, a, "\""); if (n > 2) print group "\t" prefix a[2] }'"'"' | sort)
+    mine=$(for g in "${!DA_TYPES[@]}"; do for t in ${DA_TYPES[$g]}; do printf "%s\t%s\n" "$g" "$t"; done; done | grep -v "^folders" | sort)
+    [[ -n $nix && $nix == "$mine" ]]' "$ROOT"
+new_env apps
+AD="$TMP/apps/data/applications"; mkdir -p "$AD"
+for a in org.gnome.Loupe mpv libreoffice-writer; do printf '[Desktop Entry]\nName=%s\n' "$a" >"$AD/$a.desktop"; done
+for c in micro ghostty; do printf '#!/bin/sh\n' >"$TMP/apps/bin/$c"; chmod +x "$TMP/apps/bin/$c"; done
+MA="$MONOLITH_TARGET_HOME/.config/mimeapps.list"; ME="$MONOLITH_TARGET_HOME/.local/share/applications/monolith-micro.desktop"
+mkdir -p "$MONOLITH_TARGET_HOME/.config"
+printf '[Added Associations]\nimage/png=gimp.desktop;\n\n[Default Applications]\nimage/png=imv.desktop\nx-scheme-handler/https=zen.desktop\n\n[Removed Associations]\nvideo/ogg=vlc.desktop;\n' >"$MA"
+printf '[Default Applications]\naudio/flac=audacious.desktop;\n' >"$MONOLITH_TARGET_HOME/.config/hyprland-mimeapps.list"
+cp "$MA" "$TMP/apps/before"
+# no key to check against: a checkout signed by someone else (the merge commit CI tests in a pull request) would add
+# a question of its own and take an answer meant for the apps
+mkdir -p "$MONOLITH_TARGET_HOME/.config/quickshell/scripts"; : >"$MONOLITH_TARGET_HOME/.config/quickshell/scripts/allowed_signers"
+inst >/dev/null 2>&1
+check "--yes leaves mimeapps.list alone" cmp -s "$MA" "$TMP/apps/before"
+check "--yes writes no monolith-micro.desktop" test ! -e "$ME"
+# asks <answer>...: "y" to go on, then the answer about the apps (the installation is already up to date)
+asks() { # the installer only asks on a terminal: script(1) gives it one
+    printf '%s\n' "$@" | PATH="$TMP/apps/bin:$PATH" XDG_DATA_DIRS="$TMP/apps/data" MONOLITH_APPLY_GSETTINGS=1 \
+        timeout 60 script -qec "bash '$ROOT/scripts/install.sh' --lang en --no-deps --no-color --no-clear --theme default $DRY" /dev/null 2>&1
+}
+DRY=--dry-run asks y y >"$TMP/apps.dry"
+check "a dry run says what it would do" grep -q "Would set the default apps" "$TMP/apps.dry"
+check "... and changes nothing" cmp -s "$MA" "$TMP/apps/before"
+DRY="" asks y n >"$TMP/apps.no"
+check "it asks, naming the apps" grep -q "Loupe.*mpv" "$TMP/apps.no"
+check "answering no changes nothing" cmp -s "$MA" "$TMP/apps/before"
+DRY="" asks y y >"$TMP/apps.yes"
+da() { awk -v k="$1" '/^\[/ { s = $0 } s == "[Default Applications]" && index($0, k "=") == 1 { print substr($0, length(k) + 2) }' "$MA"; }
+is() { [[ $2 == "$3" ]] && ok "$1" || ko "$1 (got '$2', want '$3')"; }
+is "a type without a choice gets its app" "$(da image/webp)" "org.gnome.Loupe.desktop"
+is "the app you chose is kept, once" "$(da image/png)" "imv.desktop"
+is "a choice in hyprland-mimeapps.list counts" "$(da audio/flac)" ""
+is "web links are left alone" "$(da x-scheme-handler/http)$(da text/html)" ""
+is "an app that is not installed is not set (Papers)" "$(da application/pdf)" ""
+is "documents: the name LibreOffice has on Arch" "$(da application/msword)" "libreoffice-writer.desktop"
+is "text files open in micro" "$(da text/plain)" "monolith-micro.desktop"
+check "... in the terminal of the session" grep -qx "Exec=ghostty -e micro %F" "$ME"
+for lua in 'return { terminal = "kitty" }' "return {\n  -- terminal = \"no\",\n  browser = 'x', terminal = 'kitty',\n}" 'local terminal = "kitty"'; do
+    mkdir -p "$TMP/term/.config/monolith"; printf '%b\n' "$lua" >"$TMP/term/.config/monolith/programs.lua"
+    is "the terminal of programs.lua: ${lua:0:28}..." "$(bash -c 'source "$0/scripts/lib/default-apps.sh"; da_terminal "$1"' "$ROOT" "$TMP/term")" kitty
+done
+check "the other sections are kept" bash -c 'grep -qx "image/png=gimp.desktop;" "$1" && grep -qx "video/ogg=vlc.desktop;" "$1"' _ "$MA"
+is "one [Default Applications] section" "$(grep -c '^\[Default Applications\]$' "$MA")" 1
+check "the old list is in the backup" cmp -s "$(backups | tail -n1)/files/.config/mimeapps.list" "$TMP/apps/before"
+cp "$MA" "$TMP/apps/after"
+# an entry of another day (another terminal, or cut short by a full disk) is written again, and kept in the backup
+echo "broken" >"$ME"; sed -i '/^text\/plain=/d' "$MA"
+DRY="" asks y y >/dev/null
+check "an outdated monolith-micro.desktop is brought up to date" grep -qx "Exec=ghostty -e micro %F" "$ME"
+check "... the old one is in the backup" grep -qx broken "$(backups | tail -n1)/files/.local/share/applications/monolith-micro.desktop"
+cp "$MA" "$TMP/apps/after"
+DRY="" asks y y >"$TMP/apps.again"
+check "run again: nothing left to ask" bash -c '! grep -q "Loupe" "$1" && cmp -s "$2" "$3"' _ "$TMP/apps.again" "$MA" "$TMP/apps/after"
+rm -f "$MA"; ln -s "$TMP/apps/before" "$MA"; cp "$TMP/apps/before" "$TMP/apps/linked"
+DRY="" asks y y >/dev/null
+check "a mimeapps.list that is a link is left alone" bash -c 'test -L "$1" && cmp -s "$2" "$3"' _ "$MA" "$TMP/apps/before" "$TMP/apps/linked"
+
 echo "== backup of modified files"
 printf 'key = MY OWN VALUE\n' >"$MONOLITH_TARGET_HOME/.config/app/main.conf"
 inst >"$TMP/third.out" 2>&1; rc=$?
@@ -155,6 +222,7 @@ new_env rmnew
 inst >/dev/null 2>&1
 bash "$ROOT/scripts/restore.sh" --lang en --yes --remove-new --no-color </dev/null >/dev/null 2>&1; rc=$?
 [[ $rc == 0 ]] && ok "restore --remove-new exits 0" || ko "exit $rc"
+check "restore --remove-new keeps a copy of what it removes" test -f "$(backups | tail -n1)/files/.config/app/main.conf"
 [[ -z $(home_files) ]] && ok "files created by the installer were removed" || { ko "files left: $(home_files | tr '\n' ' ')"; }
 check "empty directories were cleaned" test ! -d "$MONOLITH_TARGET_HOME/.config/app"
 
