@@ -42,6 +42,8 @@ Thumbs.db
 .vscode/
 .claude/
 CLAUDE.md
+AGENTS.md
+.agents/
 # --- local state created by the scripts ------------------------------------------
 .local/state/
 .local/share/monolith-dotfiles/
