@@ -1,13 +1,22 @@
 import QtQuick
 import "../core"
 import "../components"
+import "../services"
 
 // Renders one Registry entry. `crumb` shows the page name (used by search results).
 Rectangle {
     id: row
     required property var entry
     property bool crumb: false
-    readonly property string error: entry.error ? entry.error() : ""    // why the value typed is not in use
+    property string pickError: ""
+    readonly property string error: entry.error ? entry.error() : pickError    // why the value typed is not in use
+    readonly property bool canBrowse: !!entry.folder    // a folder: typed or chosen (entry.folder: where it opens when empty)
+    function browse() {
+        pickError = ""
+        const e = entry, self = row       // the answer can come after this row is gone (another page, Settings closed)
+        FilePicker.folder(Labels.pick(entry.label).replace(/ \(.*/, ""), String(entry.get()).trim() || entry.folder,
+                          (path, err) => { if (path) e.set(path); else if (err) self.pickError = err })
+    }
     readonly property bool isSlider: entry.type === "slider"
     property var drag: null                        // value while dragging (null = not dragging)
     readonly property var cur: drag !== null ? drag : (entry.get ? entry.get() : 0)
@@ -63,17 +72,21 @@ Rectangle {
     }
     Component {
         id: tx
-        Rectangle {
-            width: 180; height: 26; color: "transparent"; border.width: 1; border.color: row.error !== "" ? Theme.alert : input.activeFocus ? Theme.white : Theme.line
-            TextInput {
-                id: input
-                anchors { fill: parent; leftMargin: 8; rightMargin: 8 }
-                verticalAlignment: TextInput.AlignVCenter
-                color: Theme.white; font.family: Theme.font; font.pixelSize: Theme.fontSize; font.bold: true
-                text: String(row.cur); clip: true; selectByMouse: true
-                echoMode: row.entry.secret ? TextInput.Password : TextInput.Normal
-                onAccepted: { row.entry.set(text); focus = false }
+        Row {
+            spacing: 6
+            Rectangle {
+                width: 180; height: 26; color: "transparent"; border.width: 1; border.color: row.error !== "" ? Theme.alert : input.activeFocus ? Theme.white : Theme.line
+                TextInput {
+                    id: input
+                    anchors { fill: parent; leftMargin: 8; rightMargin: 8 }
+                    verticalAlignment: TextInput.AlignVCenter
+                    color: Theme.white; font.family: Theme.font; font.pixelSize: Theme.fontSize; font.bold: true
+                    text: String(row.cur); clip: true; selectByMouse: true
+                    echoMode: row.entry.secret ? TextInput.Password : TextInput.Normal
+                    onAccepted: { row.entry.set(text); focus = false }
+                }
             }
+            Btn { visible: row.canBrowse; compact: true; anchors.verticalCenter: parent.verticalCenter; text: Labels.t("choose"); onActivated: row.browse() }
         }
     }
 }

@@ -9,6 +9,7 @@ singleton Net 1.0 Net.qml
 singleton Notifs 1.0 Notifs.qml
 singleton Osd 1.0 Osd.qml
 singleton Profile 1.0 Profile.qml
+singleton FilePicker 1.0 FilePicker.qml
 singleton QuickMenu 1.0 QuickMenu.qml
 singleton Stats 1.0 Stats.qml
 singleton Perf 1.0 Perf.qml

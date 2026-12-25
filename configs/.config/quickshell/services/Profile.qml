@@ -56,11 +56,9 @@ Singleton {
                                  "[ -e \"$HOME/.face.bak\" ] && mv -f \"$HOME/.face.bak\" \"$HOME/.face\"", "sh", dir])
         Settings.profileAvatar = ""
     }
-    // file chooser: zenity (GTK 4 opens it through xdg-desktop-portal, so it is the same GTK dialog the browsers
-    // get, see xdg-desktop-portal/hyprland-portals.conf), else kdialog or yad
     function pick() {
         error = ""
-        picker.running = true
+        FilePicker.picture(Strings.t("pfPick"), (path, err) => { if (err) root.error = err; else if (path) root.setAvatar(path) })
     }
 
     Process {
@@ -73,22 +71,6 @@ Singleton {
             }
         }
         onExited: code => { if (code !== 0 && !root.error) root.error = Strings.t("pfCopyFail") }
-    }
-    Process {
-        id: picker
-        command: ["sh", "-c", `
-            f='*.png *.jpg *.jpeg *.webp *.gif *.bmp'
-            if command -v zenity >/dev/null 2>&1; then exec zenity --file-selection --title="$1" --file-filter="$1 | $f"
-            elif command -v kdialog >/dev/null 2>&1; then exec kdialog --getopenfilename "$HOME" "$f"
-            elif command -v yad >/dev/null 2>&1; then exec yad --file --title="$1" --file-filter="$f"
-            else echo "!none"; fi`, "sh", Strings.t("pfPick")]
-        stdout: StdioCollector {
-            onStreamFinished: {
-                const out = text.trim()
-                if (out === "!none") root.error = Strings.t("pfNoPicker")
-                else if (out) root.setAvatar(out)
-            }
-        }
     }
 
     // ── hyprlock ──

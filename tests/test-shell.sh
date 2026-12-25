@@ -803,6 +803,32 @@ mkdir -p "$TMP/nokb"; for t in sh bash cat mkdir timeout env sed grep dbus-run-s
 run_harness keyboard PATH="$TMP/nokb"
 kbexpect noVariant "br/intl|br/intl|" "without xkbcli the pair is used as it is"
 
+echo "== the folder chooser of Settings (tests/qml/picker.qml)"
+new_home
+pstubs="$TMP/picker-stubs"; mkdir -p "$pstubs" "$TMP/my walls"
+cat >"$pstubs/zenity" <<'SH'
+#!/bin/sh
+# the first folder asked for is answered, the second one is cancelled
+printf '%s\n' "$@" >>"$HOME/args"; echo -- >>"$HOME/args"
+[ "$(grep -cx -- -- "$HOME/args")" = 1 ] || exit 1
+printf '%s\n' "$PICKER_ANSWER"
+SH
+chmod +x "$pstubs/zenity"
+run_harness picker PATH="$pstubs:$PATH" PICKER_ANSWER="$TMP/my walls"
+check "picker: loads without QML errors" no_qml_errors
+pexpect() { [[ $(result "$1") == "$2" ]] && ok "picker: $3" || ko "picker: $3 (got '$(result "$1")', want '$2')"; }
+pexpect buttons "true/false" "a folder field has the Choose button, another text field does not"
+pexpect picked "$TMP/my walls" "the folder chosen is saved (with a space in its name)"
+pexpect cancelled "$TMP/my walls/" "cancelling keeps the folder and shows no error"
+check "picker: it asks for a folder" grep -qx -- --directory "$HOME_DIR/args"
+check "picker: it opens at the folder in use" grep -qxF -- "--filename=$TMP/my walls/" "$HOME_DIR/args"
+new_home
+# every program but the choosers
+nochooser="$TMP/no-chooser"; mkdir -p "$nochooser"
+for d in ${PATH//:/ }; do for f in "$d"/*; do case ${f##*/} in zenity | kdialog | yad) ;; *) [[ -x $f && ! -e $nochooser/${f##*/} ]] && ln -s "$f" "$nochooser/"; esac; done; done 2>/dev/null
+run_harness picker PATH="$nochooser" MONOLITH_TEST=none
+pexpect none true "without a file chooser it says so and changes nothing"
+
 echo "== programs that fail or hang (tests/qml/audit.qml)"
 new_home
 astubs="$TMP/audit-stubs"; mkdir -p "$astubs"

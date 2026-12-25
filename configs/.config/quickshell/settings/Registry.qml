@@ -408,9 +408,9 @@ Singleton {
         // ── wallpapers (menus/WallpaperPicker.qml -> wallpaper-menu: awww / mpvpaper) ──
         btn("wallpaper", "general", "wpOpen", ["Abrir o seletor (Super+D)", "Open the picker (Super+D)"], "wallpaper papel de parede fundo",
             () => { Popups.closeApp(); Popups.toggleOverlay("wallpaper") }),
-        { page: "wallpaper", cat: "folders", id: "wpStaticDir", type: "text", label: ["Pasta de imagens (vazio = ~/Pictures/Wallpapers)", "Image folder (empty = ~/Pictures/Wallpapers)"],
+        { page: "wallpaper", cat: "folders", id: "wpStaticDir", type: "text", folder: "~/Pictures/Wallpapers", label: ["Pasta de imagens (vazio = ~/Pictures/Wallpapers)", "Image folder (empty = ~/Pictures/Wallpapers)"],
           kw: "wallpaper pasta folder imagens images", get: () => Settings.wpStaticDir, set: v => { Settings.wpStaticDir = v.trim(); Wallpapers.images = [] } },
-        { page: "wallpaper", cat: "folders", id: "wpLiveDir", type: "text", label: ["Pasta de vídeos (vazio = ~/Videos/wallpaper-live)", "Video folder (empty = ~/Videos/wallpaper-live)"],
+        { page: "wallpaper", cat: "folders", id: "wpLiveDir", type: "text", folder: "~/Videos/wallpaper-live", label: ["Pasta de vídeos (vazio = ~/Videos/wallpaper-live)", "Video folder (empty = ~/Videos/wallpaper-live)"],
           kw: "wallpaper pasta folder vídeos videos live", get: () => Settings.wpLiveDir, set: v => { Settings.wpLiveDir = v.trim(); Wallpapers.videos = [] } },
         cho("wallpaper", "static", "wpTransition", ["Transição", "Transition"], "wallpaper awww transição transition",
             ["fade", "simple", "wipe", "grow", "outer", "wave", "random"].map(t => ({ v: t, l: t })), () => Settings.wpTransition, v => Settings.wpTransition = v),
