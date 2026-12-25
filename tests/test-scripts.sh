@@ -263,6 +263,31 @@ if command -v ffmpeg >/dev/null 2>&1 && python3 -c 'import numpy, PIL' 2>/dev/nu
     is "the look from the shell (WALLPAPER_NOTHING) wins" "$(WALLPAPER_NOTHING='{"enabled":false}' wl)" "$t"
     d2=$(WALLPAPER_NOTHING='{"enabled":true,"wallpaperStyle":"dotmatrix","ledShape":"square"}' wl)
     [[ $d2 == */dots/*.png && $d2 != "$d" ]] && ok "another look, another preview" || ko "another look, another preview ($d2)"
+    # several pictures in one process (--batch): the same bytes as one process per picture; a bad one stops nothing
+    DM="$ROOT/nix/nothing/dotmatrix.py"; b="$TMP/batch"; mkdir -p "$b"
+    ffmpeg -loglevel error -f lavfi -i mandelbrot=size=700x500 -frames:v 1 "$b/two.png"
+    echo "not a picture" >"$b/bad.jpg"
+    for look in "--size 6" "--size 4 --shape rounded --color" "--dither floyd --levels 3 --invert"; do
+        # shellcheck disable=SC2086  # the look is several options
+        { python3 "$DM" "$HOME/walls/test.png" -o "$b/a1.png" --resolution 480x270 $look
+          python3 "$DM" "$b/two.png" -o "$b/a2.png" --resolution 480x270 $look
+          python3 "$DM" --resolution 480x270 $look --batch "$HOME/walls/test.png" "$b/b1.png" "$b/bad.jpg" "$b/bad.png" "$b/two.png" "$b/b2.png" 2>/dev/null; rc=$?; }
+        cmp -s "$b/a1.png" "$b/b1.png" && cmp -s "$b/a2.png" "$b/b2.png" && [[ $rc != 0 && ! -e $b/bad.png ]] \
+            && ok "--batch draws the same bytes ($look)" || ko "--batch draws the same bytes ($look; exit $rc)"
+        find "$b" -name '[ab][12].png' -delete
+    done
+    mkdir "$b/dir.png"; python3 "$DM" "$b/two.png" -o "$b/dir.png" --resolution 480x270 2>/dev/null
+    check "a picture that cannot be written leaves no .part" bash -c '! ls "$1"/*.part' _ "$b"
+    check "--batch wants pairs" bash -c '! python3 "$1" --resolution 480x270 --batch one 2>/dev/null' _ "$DM"
+    cp "$HOME/walls/test.png" "$HOME/walls/second.png"; cp "$b/two.png" "$HOME/walls/a third.png"
+    printf '#!/bin/sh\necho run >>"%s/runs"\nexec python3 %s "$@"\n' "$b" "$DM" >"$BIN/monolith-dotmatrix"
+    wl >/dev/null; : >"$b/runs"
+    n=$(WALLPAPER_NOTHING='{"enabled":true,"wallpaperStyle":"dotmatrix","ledSize":5}' PATH="$BIN:$PATH" WALLPAPER_STATIC_DIR="$HOME/walls" bash "$WM" --list image | grep -c '/dots/')
+    is "every picture gets its preview" "$n" 3
+    # an older monolith-dotmatrix without --batch (it is installed apart from wallpaper-menu)
+    printf '#!/bin/sh\ncase " $* " in *" --batch "*) exit 2 ;; esac\nexec python3 %s "$@"\n' "$DM" >"$BIN/monolith-dotmatrix"
+    n=$(WALLPAPER_NOTHING='{"enabled":true,"wallpaperStyle":"dotmatrix","ledSize":7}' PATH="$BIN:$PATH" WALLPAPER_STATIC_DIR="$HOME/walls" bash "$WM" --list image | grep -c '/dots/')
+    is "a renderer without --batch still draws them" "$n" 3
     PATH="$BIN:$PATH" bash "$WM" --clear-cache >/dev/null
     check "--clear-cache removes the dot-matrix previews" test ! -e "$XDG_CACHE_HOME/wallpaper-menu/dots"
     unset XDG_CONFIG_HOME

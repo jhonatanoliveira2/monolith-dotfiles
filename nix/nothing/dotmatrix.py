@@ -9,6 +9,7 @@
 #
 #   one output:   monolith-dotmatrix SOURCE -o OUT.png --resolution 1920x1080 [options]
 #   several:      monolith-dotmatrix SOURCE --outdir DIR --output eDP-1:1920x1200 --output DP-1:2560x1440
+#   many:         monolith-dotmatrix --resolution 480x270 [options] --batch SOURCE OUT.png [SOURCE OUT.png ...]
 #   cache key:    monolith-dotmatrix --key [options]      (the same string the Nix module computes)
 #
 # The picture is cover-cropped to each resolution, so every LED sits on whole pixels (nothing is scaled after
@@ -180,6 +181,35 @@ def parse_output(spec):
     return name, resolution(size)
 
 
+def convert(path, jobs, a):
+    """Render one picture to every (out, (width, height)) of jobs; returns the exit code."""
+    try:
+        source = Image.open(path)
+        if getattr(source, "is_animated", False) or getattr(source, "n_frames", 1) > 1:
+            print(f"monolith-dotmatrix: {path}: animated pictures are not supported (still wallpapers only)",
+                  file=sys.stderr)
+            return 2
+        source = source.convert("RGB")
+    except (OSError, ValueError) as e:
+        print(f"monolith-dotmatrix: {path}: {e}", file=sys.stderr)
+        return 1
+
+    for out, (w, h) in jobs:
+        if os.path.realpath(out) == os.path.realpath(path):
+            print("monolith-dotmatrix: refusing to overwrite the source picture", file=sys.stderr)
+            return 1
+        os.makedirs(os.path.dirname(os.path.abspath(out)), exist_ok=True)
+        tmp = out + ".part"
+        try:
+            render(source, w, h, a).save(tmp, format="PNG", optimize=False, compress_level=6)
+            os.replace(tmp, out)  # atomic: a reader never sees half a file
+        except BaseException:
+            if os.path.exists(tmp):
+                os.unlink(tmp)
+            raise
+    return 0
+
+
 def main():
     p = argparse.ArgumentParser(prog="monolith-dotmatrix", description="Render a still picture as an LED dot matrix.")
     p.add_argument("source", nargs="?", help="picture to convert (PNG, JPEG, WebP...); never modified")
@@ -187,6 +217,8 @@ def main():
     p.add_argument("-r", "--resolution", type=resolution, help="WIDTHxHEIGHT of the output, e.g. 2560x1440")
     p.add_argument("--outdir", help="folder for --output (one NAME.png per output)")
     p.add_argument("--output", action="append", type=parse_output, default=[], help="NAME:WIDTHxHEIGHT, repeatable")
+    p.add_argument("--batch", nargs="+", metavar="SOURCE OUT", help="many pictures in one process, as pairs, all at "
+                   "--resolution (the previews of the wallpaper picker); one that fails does not stop the others")
     p.add_argument("--key", action="store_true", help="print the cache key of these options and exit")
     p.add_argument("--size", type=int, default=6, help="LED diameter in px (default 6)")
     p.add_argument("--spacing", type=int, default=3, help="gap between LEDs in px (default 3)")
@@ -215,6 +247,18 @@ def main():
     if a.key:
         print(key(a))
         return 0
+    if a.batch:
+        if a.source or a.out or a.output or not a.resolution or len(a.batch) % 2:
+            p.error("--batch takes SOURCE OUT pairs and --resolution, and nothing else to render")
+        load()
+        worst = 0
+        for path, out in zip(a.batch[::2], a.batch[1::2]):
+            try:
+                worst = max(worst, convert(path, [(out, a.resolution)], a))
+            except Exception as e:  # one picture (or one full disk) is not the others' problem
+                print(f"monolith-dotmatrix: {path}: {e}", file=sys.stderr)
+                worst = 1
+        return worst
     if not a.source:
         p.error("SOURCE is required")
     jobs = []
@@ -230,26 +274,7 @@ def main():
         p.error("nothing to do: give -o OUT --resolution WxH, or --outdir DIR --output NAME:WxH")
 
     load()
-    try:
-        source = Image.open(a.source)
-        if getattr(source, "is_animated", False) or getattr(source, "n_frames", 1) > 1:
-            print(f"monolith-dotmatrix: {a.source}: animated pictures are not supported (still wallpapers only)",
-                  file=sys.stderr)
-            return 2
-        source = source.convert("RGB")
-    except (OSError, ValueError) as e:
-        print(f"monolith-dotmatrix: {a.source}: {e}", file=sys.stderr)
-        return 1
-
-    for path, (w, h) in jobs:
-        if os.path.realpath(path) == os.path.realpath(a.source):
-            print("monolith-dotmatrix: refusing to overwrite the source picture", file=sys.stderr)
-            return 1
-        os.makedirs(os.path.dirname(os.path.abspath(path)), exist_ok=True)
-        tmp = path + ".part"
-        render(source, w, h, a).save(tmp, format="PNG", optimize=False, compress_level=6)
-        os.replace(tmp, path)  # atomic: a reader never sees half a file
-    return 0
+    return convert(a.source, jobs, a)
 
 
 if __name__ == "__main__":

@@ -322,16 +322,28 @@ dm_thumbs_load() {
     done
     DM_THUMB_KEY=$(monolith-dotmatrix --key "${DM_THUMB_ARGS[@]}")
 }
-# build_dm_thumbs <preview>...: render the missing ones, in parallel (a failure leaves the ordinary preview)
+# dm_missing <preview>...: fills `jobs` with <preview> <out> of the renderings still to be made
+dm_missing() {
+    local t
+    jobs=()
+    for t in "$@"; do [[ -s $t && ! -s ${DOTS_OF[$t]} ]] && jobs+=("$t" "${DOTS_OF[$t]}"); done
+    (( ${#jobs[@]} ))
+}
+# build_dm_thumbs <preview>...: render the missing ones, one process per core with its share of them: most of the
+# time of a process per picture was Python loading numpy (a failure leaves the ordinary preview)
 build_dm_thumbs() {
     local -a jobs=()
-    local t
+    local cores share
     dots_for "$@"
-    for t in "$@"; do [[ -s $t && ! -s ${DOTS_OF[$t]} ]] && jobs+=("$t" "${DOTS_OF[$t]}"); done
-    (( ${#jobs[@]} )) || return 0
+    dm_missing "$@" || return 0
     mkdir -p "$CACHE_DIR/dots"
+    cores=$(nproc 2>/dev/null) || cores=4
+    share=$(( (${#jobs[@]} / 2 + cores - 1) / cores ))
+    printf '%s\0' "${jobs[@]}" | xargs -0 -r -n $(( share * 2 )) -P "$cores" nice -n 10 \
+        monolith-dotmatrix --resolution "${THUMB_W}x${THUMB_H}" "${DM_THUMB_ARGS[@]}" --batch 2>/dev/null
+    # an older monolith-dotmatrix (installed apart, by scripts/nothing-theme.sh) has no --batch: one by one.
     # xargs appends <preview> <out> after the look's options
-    printf '%s\0' "${jobs[@]}" | xargs -0 -r -n 2 -P "$(nproc 2>/dev/null || echo 4)" nice -n 10 bash -c \
+    dm_missing "$@" && printf '%s\0' "${jobs[@]}" | xargs -0 -r -n 2 -P "$cores" nice -n 10 bash -c \
         'src=${*: -2:1} out=${*: -1}; monolith-dotmatrix "$src" -o "$out" --resolution "$0" "${@:1:$#-2}" 2>/dev/null' \
         "${THUMB_W}x${THUMB_H}" "${DM_THUMB_ARGS[@]}"
     find "$CACHE_DIR/dots" -type f -atime +90 -delete 2>/dev/null
