@@ -18,16 +18,16 @@ Clone the repository and review the hardware-specific settings before applying t
 ```bash
 git clone https://github.com/jhonatanoliveira2/monolith-dotfiles.git
 cd monolith-dotfiles
-
 ```
 
 Preview the plan, then run the installer if it looks right:
 
 ```bash
+./scripts/install.sh --dry-run
 ./scripts/install.sh
 ```
 
-The installer checks prerequisites and dependencies, plans the files to deploy, snapshots files that will be replaced, and then copies the configuration. It also makes the project wallpapers available in `~/Pictures/Wallpapers` and `~/Videos/wallpaper-live`.
+The installer checks the dependencies, backs up the files it will replace and copies the configuration and the wallpapers. At the end it asks whether files should open with the apps it installed (see [Default apps](config.md#default-apps)).
 
 ## Signature
 
@@ -60,16 +60,26 @@ Checking needs `ssh-keygen`, from the `openssh` package.
 
 ## Arch Linux and CachyOS
 
-The installer reads `/etc/os-release` and reports what it found: Arch Linux (`ID=arch`), CachyOS (`ID=cachyos`) or another `pacman` distribution (`ID_LIKE=arch`). All of them go through the same steps; the differences between them are handled by checks that also run on Arch, not by separate code paths:
+Every distribution with `pacman` goes through the same steps:
 
-- **Repositories.** Every package is looked up first in the repositories configured in `pacman.conf`. On CachyOS these include its own repositories (optimised builds, plus packages that on Arch only exist in the AUR), so those are installed with `pacman` instead of being built.
-- **AUR helper.** When neither `paru` nor `yay` is installed but the repositories ship one (CachyOS does), the installer offers to install it with `pacman` and then uses it. On Arch nothing changes: without a helper, the manual commands are printed.
-- **Conflicts.** A package that conflicts with something already installed (an audio server or power daemon the distribution chose, for example) is left out and listed in the summary; the installed one is kept. Otherwise `pacman` would abort the whole installation. Replace it by hand if you prefer the MONOLITH choice.
-- **Kernel and system tools.** Nothing depends on the kernel package (`linux`, `linux-cachyos`, ...): the shell reads `/proc` and `/sys`. Partitions with several btrfs subvolumes (the CachyOS default) are shown once in the Performance tab, with the number of extra mount points.
-- **fish.** On CachyOS, `~/.config/fish/config.fish` normally just loads `cachyos-fish-config`. The installer replaces it with the MONOLITH version (the original goes into the backup snapshot). To keep the CachyOS aliases, add `source /usr/share/cachyos-fish-config/cachyos-config.fish` inside the `status is-interactive` block.
+- **Repositories.** A package is taken from the repositories in `pacman.conf` first, and from the AUR only when they do not have it. CachyOS has some of them ready that Arch only has in the AUR.
+- **AUR helper.** When neither `paru` nor `yay` is installed but the repositories have one (CachyOS does), the installer offers to install it. Otherwise it prints the manual commands.
+- **Conflicts.** A package that conflicts with something already installed (another audio server or power daemon, for example) is left out and listed in the summary. Replace it by hand if you prefer the MONOLITH choice.
+- **fish.** The installer replaces `~/.config/fish/config.fish`; the original goes to the backup. To keep the CachyOS aliases, add `source /usr/share/cachyos-fish-config/cachyos-config.fish` inside the `status is-interactive` block.
 - **Hyprland edition.** An existing `~/.config/hypr/hyprland.conf` does not get in the way: when both files exist, Hyprland loads `hyprland.lua`.
-- **NVIDIA.** With an NVIDIA GPU the installer offers its driver right after the packages (`--no-nvidia` skips it); see [NVIDIA GPUs](#nvidia-gpus).
-- **Logo.** The shell shows the logo of the distribution it runs on (bar, quick menu, welcome screen, dashboard). The CachyOS logo comes from the `linux-cachyos` glyph of the Nerd Font (present in `ttf-jetbrains-mono-nerd` 3.5).
+- **NVIDIA.** The installer offers the driver right after the packages (`--no-nvidia` skips it); see [NVIDIA GPUs](#nvidia-gpus).
+
+## Boot splash and login screen
+
+Optional, and not part of `install.sh`: the MONOLITH boot animation (Plymouth) and login screen (greetd). They change system files, so `sudo` asks for your password.
+
+```bash
+./scripts/boot-theme.sh install            # --nothing for the Nothing look; --no-plymouth or --no-greeter to leave one out
+./scripts/boot-theme.sh status
+./scripts/boot-theme.sh remove             # puts back the previous splash and login screen
+```
+
+Plymouth must be installed (`sudo pacman -S plymouth`). If the login screen does not appear within 25 seconds, a text login takes its place, and `Ctrl + Alt + F2` always gives one. Run `install` again after an update to bring both up to date.
 
 ## NVIDIA GPUs
 
@@ -99,7 +109,7 @@ dedicated GPU of a hybrid laptop would keep it awake).
 | Option | Effect |
 |---|---|
 | `--lang en\|pt_BR` | Selects the interface language and skips the interactive picker. Also accepts `MONOLITH_LANG`. |
-| `-y`, `--yes` | Accepts defaults without prompting; optional packages are included (use `--no-optional` to skip them). |
+| `-y`, `--yes` | Accepts defaults without prompting; optional packages are included (use `--no-optional` to skip them) and your default apps stay as they are. |
 | `-n`, `--dry-run` | Shows the planned actions without applying changes. |
 | `--no-deps` | Does not install packages. |
 | `--with-optional` | Installs the optional packages in `packages.txt` without asking. |

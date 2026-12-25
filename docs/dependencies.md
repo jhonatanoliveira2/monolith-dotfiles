@@ -19,12 +19,12 @@ The installer does not run `pacman -Sy`. If a package cannot be found, update th
 | Package | Main use |
 |---|---|
 | `hyprland`, `hyprlock`, `hypridle`, `xdg-desktop-portal-hyprland` | Compositor, lock screen, idle handling and screen sharing |
-| `xdg-desktop-portal-gtk`, `zenity` | File chooser: the same GTK dialog for browsers, Flatpak apps and Settings > Profile > Choose (`xdg-desktop-portal/hyprland-portals.conf`) |
+| `xdg-desktop-portal-gtk`, `zenity` | File chooser: the same GTK dialog for browsers, Flatpak apps and the **Choose** buttons of Settings (`xdg-desktop-portal/hyprland-portals.conf`) |
 | `quickshell`, `upower` | Desktop shell bar, menus and battery status |
 | `qt6ct`, `dconf`, `materia-gtk-theme` | Appearance settings (the polkit authentication dialog is the shell's own) |
 | `git`, `base-devel` | Setup dependencies and building packages when needed |
 | `openssh` | `ssh-keygen`, which checks the signature of updates |
-| `rofi` | Application launcher and wallpaper menu; requires Wayland support |
+| `rofi` | Fallback for the launcher, the wallpaper picker and the clipboard history when the shell is not running; requires Wayland support |
 | `ghostty`, `fish`, `starship`, `atuin` | Terminal and shell environment |
 | `nautilus` | File manager launched by a shortcut |
 | `ttf-jetbrains-mono-nerd` | Desktop typography |

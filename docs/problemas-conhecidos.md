@@ -37,7 +37,7 @@ conectado de novo. Veja [Reconexão automática do Bluetooth](configuracao.md#re
 
 **A rede, Bluetooth, áudio ou brilho não responde.** Confirme que os pacotes correspondentes estão instalados e que os serviços necessários estão ativos. A configuração de cada controle fica sob `configs/.config/quickshell/`.
 
-**Wallpapers não aparecem.** Confira se as imagens estão em `~/Pictures/Wallpapers` ou os vídeos em `~/Videos/wallpaper-live`, e se `awww`, `mpvpaper`, `ffmpeg`, `jq` e `rofi` estão disponíveis. Limpe as prévias antigas com `wallpaper-menu --clear-cache`.
+**Wallpapers não aparecem.** Confira se as imagens estão em `~/Pictures/Wallpapers` ou os vídeos em `~/Videos/wallpaper-live`, e se `awww`, `mpvpaper`, `ffmpeg` e `jq` estão disponíveis. Limpe as prévias antigas com `wallpaper-menu --clear-cache`.
 
 **Idioma ou hora não correspondem à preferência.** A configuração define `pt_BR.UTF-8`. Gere esse locale no sistema se necessário; o instalador apenas avisa e não altera a configuração global de locales.
 

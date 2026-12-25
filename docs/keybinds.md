@@ -13,9 +13,9 @@
 | `SUPER + C` | Code | Opens VS Code / Cursor |
 | `SUPER + TAB` | Browser | Opens Zen Browser |
 | `SUPER + Z` | Lock | Locks the session: the MONOLITH lock screen, hyprlock as fallback (`hypr/scripts/lock.sh`) |
-| `SUPER + A` | App Launcher | Toggles Rofi launcher (`~/.config/hypr/rofi/launcher.sh`) |
+| `SUPER + A` | App Launcher | Opens the shell's app launcher; it also calculates (`2+2`) and runs commands (`>`). Without the shell: rofi |
 | `SUPER + V` | Clipboard History | Opens the shell's clipboard history: search, filters, pins; `Enter` pastes (see [Clipboard history](config.md#clipboard-history)). Without the shell: cliphist in rofi |
-| `SUPER + D` | Wallpaper Menu | Opens wallpaper selector (`~/.local/bin/wallpaper-menu`) |
+| `SUPER + D` | Wallpaper Menu | Opens the shell's wallpaper picker. Without the shell: rofi |
 | `SUPER + SHIFT + X` | Exit Session | Runs `hyprshutdown` if available, otherwise exits Hyprland |
 | `SUPER + N` | Notifications | Opens the notification center |
 | `SUPER + M` | Media | Opens the media player (cover, seek, volume, search) |

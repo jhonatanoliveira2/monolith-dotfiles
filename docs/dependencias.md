@@ -19,12 +19,12 @@ O instalador não executa `pacman -Sy`. Se um pacote não for encontrado, atuali
 | Pacote | Uso principal |
 |---|---|
 | `hyprland`, `hyprlock`, `hypridle`, `xdg-desktop-portal-hyprland` | Compositor, bloqueio, inatividade e compartilhamento de tela |
-| `xdg-desktop-portal-gtk`, `zenity` | Seletor de arquivos: o mesmo diálogo GTK para navegadores, apps Flatpak e Configurações › Perfil › Escolher (`xdg-desktop-portal/hyprland-portals.conf`) |
+| `xdg-desktop-portal-gtk`, `zenity` | Seletor de arquivos: o mesmo diálogo GTK para navegadores, apps Flatpak e os botões **Escolher** das Configurações (`xdg-desktop-portal/hyprland-portals.conf`) |
 | `quickshell`, `upower` | Barra, menus e informações de bateria do shell gráfico |
 | `qt6ct`, `dconf`, `materia-gtk-theme` | Preferências visuais (a janela de autenticação do polkit é do próprio shell) |
 | `git`, `base-devel` | Dependências usadas no setup e compilação de pacotes quando necessário |
 | `openssh` | `ssh-keygen`, que confere a assinatura das atualizações |
-| `rofi` | Lançador e menu de wallpapers; precisa de suporte a Wayland |
+| `rofi` | Reserva do lançador, do seletor de wallpapers e do histórico quando o shell não está rodando; precisa de suporte a Wayland |
 | `ghostty`, `fish`, `starship`, `atuin` | Terminal e ambiente de shell |
 | `nautilus` | Gerenciador de arquivos associado a atalho |
 | `ttf-jetbrains-mono-nerd` | Tipografia do desktop |

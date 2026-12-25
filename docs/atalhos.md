@@ -13,9 +13,9 @@
 | `SUPER + C` | Code | Abre o VS Code / Cursor |
 | `SUPER + TAB` | Navegador | Abre o Zen Browser |
 | `SUPER + Z` | Bloquear | Bloqueia a sessão: a tela de bloqueio do MONOLITH, com o hyprlock como reserva (`hypr/scripts/lock.sh`) |
-| `SUPER + A` | Lançador de Apps | Alterna o Rofi (`~/.config/hypr/rofi/launcher.sh`) |
+| `SUPER + A` | Lançador de Apps | Abre o lançador de aplicativos do shell; ele também calcula (`2+2`) e roda comandos (`>`). Sem o shell: rofi |
 | `SUPER + V` | Histórico da Área de Transferência | Abre o histórico da área de transferência do shell: busca, filtros, fixados; `Enter` cola (ver [Histórico da área de transferência](configuracao.md#histórico-da-área-de-transferência)). Sem o shell: cliphist no rofi |
-| `SUPER + D` | Menu de Wallpaper | Abre o seletor de wallpapers (`~/.local/bin/wallpaper-menu`) |
+| `SUPER + D` | Menu de Wallpaper | Abre o seletor de wallpapers do shell. Sem o shell: rofi |
 | `SUPER + SHIFT + X` | Sair da Sessão | Executa `hyprshutdown` se disponível, senão sai do Hyprland |
 | `SUPER + N` | Notificações | Abre a central de notificações |
 | `SUPER + M` | Mídia | Abre o player (capa, seek, volume, busca) |

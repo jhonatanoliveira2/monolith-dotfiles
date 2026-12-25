@@ -8,7 +8,7 @@
 
 | Folder | Contents |
 |---|---|
-| `hypr/` | Modular Hyprland setup in Lua, lock screen, idle settings, portal and Rofi themes |
+| `hypr/` | Modular Hyprland setup in Lua, lock screen, idle settings, portal |
 | `quickshell/` | Bar, settings menus, network, Bluetooth, audio, brightness, notifications and system modules |
 | `fish/` | Fish setup, Hyprland startup on TTY1, Starship, Atuin and completions |
 | `ghostty/` | Terminal settings and cursor shaders |
@@ -22,28 +22,32 @@
 
 The configuration contains local choices that may not match your machine:
 
-- `hypr/modules/monitors.lua` selects the preferred output, automatic position and scale `1`. Adjust it if your monitor layout needs something else.
-- `hypr/modules/environment.lua` sets `LANG` and `LC_TIME` to `pt_BR.UTF-8`. That locale must exist on the system; the installer warns but does not generate it.
-- `hypr/modules/input.lua` contains keyboard and input preferences. Review the layout and values before using them.
-- `fish/config.fish` starts Hyprland on TTY1 under the conditions defined in the file. This depends on your login shell and how you start the session.
-- `hypr/modules/keybindings.lua` contains shortcuts and local commands. Confirm that the associated programs are installed.
+- `hypr/modules/monitors.lua`: preferred output, automatic position and scale `1`.
+- `hypr/modules/environment.lua`: `LANG` and `LC_TIME` are `pt_BR.UTF-8`. That locale must exist on the system; the installer warns but does not generate it.
+- `hypr/modules/input.lua`: keyboard and input preferences (also in Settings > Input).
+- `fish/config.fish`: starts Hyprland on TTY1. This depends on your login shell and how you start the session.
+- `hypr/modules/keybindings.lua`: shortcuts and the programs they open.
 
-The compositor entry point is `hypr/hyprland.lua`. Quickshell starts at `quickshell/shell.qml`; its bar and components live in `components/`, `modules/`, `menus/`, `services/` and `core/`.
+The compositor starts at `hypr/hyprland.lua`, the shell at `quickshell/shell.qml`.
 
 ## Wallpapers
 
-The `SUPER+D` shortcut opens the Rofi menu configured in `hypr/rofi/wallpaper-menu.rasi` and runs `~/.local/bin/wallpaper-menu`.
+`SUPER+D` opens the wallpaper picker of the shell. The folders are in Settings > Wallpapers: type a path or press **Choose**.
 
-| Type | Destination in your home directory | Engine |
+| Type | Default folder | Engine |
 |---|---|---|
 | Static | `~/Pictures/Wallpapers` | `awww` |
 | `.mp4` video | `~/Videos/wallpaper-live` | `mpvpaper` |
 
-The installer creates these destinations and copies the wallpapers shipped with the project (`wallpapers/static`). On the first login the shell applies the default wallpaper of the theme in use: `blue_sky.png` in the default theme, `orange_horizon_snowy_ridge.jpg` in the Nothing theme. Turning the Nothing theme on or off later swaps one for the other while it is still shown; a wallpaper you chose stays. The menu uses `ffmpeg` to generate cached previews; `wallpaper-menu --clear-cache` clears the cache.
+The installer creates these folders and copies the wallpapers shipped with the project. The first login applies the default one of the theme; a wallpaper you chose stays. `wallpaper-menu --clear-cache` clears the previews. When the shell is not running, the same shortcut opens a Rofi menu.
 
 ### Colour themes
 
-Settings > Themes switches between the original Monolith theme, preset themes and a dynamic palette (the default; the Nothing theme starts with the original Monolith theme). The dynamic palette comes from the wallpaper changed most recently, on any monitor: `~/.local/bin/monolith-theme` runs `wpgtk` in its own folder (`~/.cache/monolith-theme`), so it never sets wallpapers or touches `~/.config/wpg`. For videos it reads one representative frame when the video is chosen. The choice and the palette are saved in `~/.local/state/quickshell-monolith/settings.json`; `fish/conf.d/monolith-theme.fish` applies the same colours to Fish, in new and open sessions. `monolith-theme check` lists the dependencies and `monolith-theme clear-cache` removes the generated palettes.
+Settings > Themes has the original Monolith theme, preset themes and a dynamic palette taken from the wallpaper (the default). Fish follows the same colours. `monolith-theme check` lists what the dynamic palette needs, and `monolith-theme clear-cache` removes the generated palettes.
+
+## Default apps
+
+On Arch, the installer asks whether files should open with the apps it installed: images in Loupe, video and audio in mpv, PDFs in Papers, documents in LibreOffice, text in micro and folders in Nautilus. Only file types without an app chosen by you change, and only when that app is installed. The old `~/.config/mimeapps.list` goes to the backup first. `--yes` skips this step. On NixOS it is the option `programs.monolith.defaultApps`.
 
 ## Import exclusions
 
@@ -63,7 +67,7 @@ These exclusions are applied by the importer; they do not replace a manual revie
 ```text
 configs/
 ├── .config/
-│   ├── hypr/         compositor, shortcuts and Rofi
+│   ├── hypr/         compositor and shortcuts
 │   ├── quickshell/   bar, menus and desktop components
 │   ├── fish/         shell and startup
 │   ├── ghostty/      terminal and shaders
@@ -75,294 +79,116 @@ For installation and rollback instructions, see the [installation guide](install
 
 ## Settings app
 
-`Super` menu → **Settings** (or `qs ipc call shell settings <page>`). Pages: System, Display, Hyprland, Bar, Audio,
-Microphone, Widgets, Notifications, Network, Bluetooth, Power (laptops only), Storage, Input and Update.
+`Super` menu → **Settings**, or `qs ipc call shell settings <page>`. Changes apply at once and are saved in
+`~/.local/state/quickshell-monolith/settings.json`.
 
-- **Display** and **Hyprland** apply changes live through the Hyprland Lua API (`hyprctl eval`) and save them in
-  `~/.config/hypr/generated/monitors.lua` and `~/.config/hypr/generated/settings.lua`. `hyprland.lua` loads both
-  files last. Delete a file to go back to your own `modules/*.lua`. A monitor change reverts after 15 seconds
-  unless you click **Keep**.
-- **Microphone** has noise suppression with one engine at a time: RNNoise, DeepFilterNet 3 / Plus, DPDFNet
-  (HushMic), WebRTC, SpeexDSP or Noise Repellent, each with its own settings, measured CPU and
-  latency, and install / remove buttons (see [Microphone noise suppression](noise-suppression.md)), and a 5-band
-  equalizer (100 Hz – 8 kHz, ±12 dB, with an 80 Hz high-pass) with presets, including *Deep voice*.
-  Drag a band, scroll over it (±1 dB) or double-click it (0 dB); **Undo changes** returns to the values from
-  when the page was opened; **Reset** goes back to flat. The effects expose the input **Monolith Mic**, which
-  becomes the default while they are on; picking another input then changes the mic being filtered. **Listen to the mic** plays the default input back through
-  `pw-loopback` (optional 0.3 / 1 s delay, stops after 2 min); use headphones. Logs: `[micfx]` / `[mictest]`
-  in the Quickshell log, `journalctl --user -u monolith-micfx`.
-- **Audio** has the same equalizer for the output (10 bands, 31 Hz – 16 kHz) with presets (Bass boost, Extreme
-  bass, Funk, Trap, Rock, Vocal boost, Deep house, ASMR, Pop, Electronic, Jazz, Classical, Lo-fi, Podcast, Late
-  night, Treble). The **More effects** drawer holds bass boost, volume boost (pre-gain; high values can clip) and
-  two headphone effects: the virtualizer (moves the music away: less direct sound, softer highs and reverb) and
-  **8D** (the music circles the head, with an adjustable time per turn). The output **Monolith Audio** becomes the default while the effects are
-  on, and picking another output changes the device it plays into.
-- **Input** has the keyboard layout (`us`) and its variant (`intl`): the same as `kb_layout` and `kb_variant` in
-  `hypr/modules/input.lua`, which they override. Press Enter to apply. For several layouts, separate them with commas in both fields
-  (`us,br` and `intl,`). Changing a layout clears its variant, because variants belong to a layout.
-  `localectl list-x11-keymap-variants us` lists the variants of `us`. A variant the layout does not have
-  is refused: the field says so and the layout runs without one.
-- **Effect persistence**: each chain is a PipeWire filter-chain run by a systemd user unit
-  (`~/.config/systemd/user/monolith-micfx.service` / `monolith-audiofx.service`, `WantedBy=pipewire.service`)
-  that reads `~/.local/state/quickshell-monolith/micfx.conf` / `audiofx.conf`. Every change is saved at once and
-  the effects start with PipeWire at login, even when the shell is stopped or restarting. Turning the effects
-  off disables and removes the unit. Logs: `[micfx]` / `[audiofx]` / `[mictest]`,
-  `journalctl --user -u monolith-audiofx`.
-- **Bar style** (Settings → Bar): *Flat* (full-width strip), *Capsule* (a rounded pill with a margin from the
-  screen edges; on a side bar it is a vertical pill) or *Frame* (the bar continues as a thin border around the
-  whole screen with rounded inner corners, Caelestia style). Only the background changes, not the modules.
-  Capsule and Frame can cast a shadow (*Bar shadow*, *Shadow strength*). The frame is opaque; *Frame tone* goes
-  from black (0 %) to the theme colour (100 %), and the modules switch to light or dark shades of the theme's
-  own colours to stay legible on it.
-- **Center menu** (Settings → Bar → *Center menu*): resting the pointer on the middle of the bar opens a panel
-  with the clock and date, weather (Open-Meteo; set a city or leave it empty for automatic), CPU / RAM / GPU gauges
-  and history, the player and the uptime. It closes when the pointer leaves it. It is created only while open,
-  so it costs nothing when closed. `qs ipc call shell toggle center` opens it pinned.
-- **Session menu** (Settings → Bar → *Session menu*): resting the pointer on the middle of the screen's right
-  edge opens lock, suspend, reboot and power off, as icons, with the distro logo (Arch, NixOS...) spinning in the
-  middle (still when animations are off). Reboot and power off ask for a second click (the icon turns into
-  "?"). It closes when the pointer leaves it; `qs ipc call shell toggle session` opens it pinned.
-- **Frame style and drawers**: with the *Frame* bar style, the menus pinned to an edge come out of the frame as
-  drawers of the same colour, joined to it by rounded fillets (to the bar, when the bar is on that edge): the
-  center menu at the top centre (side bar), the session menu at the right centre, and the launcher and the
-  wallpaper picker at the bottom centre. In the other styles the launcher and the picker are centred cards.
-- **Desktop widgets** (Settings → Widgets): clock, system, weather and media widgets on the desktop, under the
-  windows. **Arrange widgets** (or `qs ipc call widgets edit`) opens the editor: drag to move (snaps to an 8 px
-  grid), drag the bottom-right corner to resize (Shift keeps the type's proportion), S / M / L for the preset
-  sizes, × to remove, the toolbar adds more; Esc or **Done** leaves it. Positions are saved per monitor in
-  `settings.json`.
-  - Each widget has a free size, kept between its type's minimum and maximum. The content follows it: below the
-    small preset it is **compact** (the clock drops the date, the media widget its controls, system and weather
-    their details), above 1.4 × it is **expanded**.
-  - Per widget: **shape** (rounded rectangle with an adjustable radius, square, circle or pill, among the ones its
-    type supports), **style** (`glass`: the theme's opacity, the default; `card`: solid; `outline`; `none`), its
-    own background **opacity** (otherwise the theme's) and the type's **options** (e.g. the clock's seconds).
-  - Widgets saved before this model (`size` small / medium / large) are migrated once, at start, to the same
-    width and height: nothing moves or changes look.
-  - From a script: `qs ipc call widgets list` (JSON with the `uid`s), `widgets size <uid> <w> <h>`,
-    `widgets set <uid> <shape|style|radius|opacity|locked> <value>`, `widgets option <uid> <id> <value>`.
-  - A new widget type is one QML file in `quickshell/widgets/` plus one entry in `services/Widgets.qml` (the
-    fields are described at the top of that file: id, names, glyph, sizes, shapes, options, file).
-- **Storage** reads disk health from UDisks2, without root. Cleanup always scans first and lists what each item
-  removes. Removing needs a second, confirming click. pacman and journal cleanup ask for the password through
-  `pkexec`.
-- **Update** compares the local clone with its own remote and branch: the upstream if one is set, otherwise
-  `origin/<branch>`. It also reports the GitHub API status and rate limit.
-- **YouTube Music** (th-ch desktop app) does not expose shuffle or repeat over MPRIS. To use those buttons,
-  enable its *API Server* plugin and either set authorization to *No authorization* or paste a token in
-  Settings → Bar. The default port is 26538.
-- Covers of the last 50 played tracks are cached in `~/.cache/quickshell-monolith/covers`.
-- **Player title** grows with the track name between a minimum and a maximum number of characters
-  (Settings → Bar → *Player title: minimum / maximum*). In the media menu, the title font shrinks for long
-  names and grows for short ones.
-- **Recently played**: clicking a track sends it to the current player over MPRIS (`OpenUri`) and presses Play
-  until it starts, so players that only load the page (YouTube Music) start playback too. Players without
-  `OpenUri` fall back to the browser.
-- **Network** (also the network menu's *Settings* button) manages NetworkManager on its own, without
-  nm-applet: the current connection with its details (IP, gateway, DNS, MAC, signal, security, band and channel,
-  rate, BSSID, link speed, backend) and **Cancel** / **Reconnect** / **Disconnect**; the networks in range, with a
-  password field for a new secured one; the saved networks, each opening into auto-connect, priority (−/+),
-  **Show password** (read only on request and forgotten when hidden), **Change password**, **Connect** and
-  **Forget** (asks first). **Change password** keeps the profile (its auto-connect and priority), tries the new
-  password and puts the old one back when the network refuses it. Passwords reach NetworkManager over D-Bus or
-  nmcli's standard input, never on a command line. The bar's network menu keeps the essentials: Wi-Fi on / off,
-  the list and joining a network.
-- **Bluetooth** (also the Bluetooth menu's *Settings* button) replaces blueman: the adapter (name, **Scan**,
-  *Visible to other devices*, *Reconnect automatically*, which turns the `monolith-bt-reconnect` service on or
-  off), then the paired devices and the ones found by a scan. Each device opens into its address, type, state,
-  battery, paired / bonded and a *Trusted* switch, with **Pair** (and **Cancel** while pairing), **Connect**,
-  **Disconnect** and **Remove** (asks first). Pairing prompts (confirm a code, type a PIN) come from the shell's
-  own BlueZ agent. The bar's Bluetooth menu keeps the essentials: on / off, the devices, connect / disconnect.
-- **Bluetooth scan** keeps the request alive for 60 s: if BlueZ drops discovery right after it starts, the shell
-  asks again by itself (every 0.5 s, up to 6 times), so one click on **Scan** is enough; when BlueZ still refuses,
-  the page says so. When BlueZ refuses *Visible to other devices*, the page says so too.
+- **Display and Hyprland** write `~/.config/hypr/generated/monitors.lua` and `settings.lua`, loaded after your own
+  files. Delete one to go back to your `modules/*.lua`. A monitor change reverts after 15 seconds unless you
+  click **Keep**.
+- **Input** has the keyboard layout (`us`) and its variant (`intl`), used instead of `kb_layout` and `kb_variant` in
+  `hypr/modules/input.lua`. Press Enter to apply. For several layouts, separate them with commas in both fields
+  (`us,br` and `intl,`). `localectl list-x11-keymap-variants us` lists the variants of `us`. A variant the layout does
+  not have is refused: the field says so and the layout runs without one.
+- **Microphone** has [noise suppression](noise-suppression.md) and a 5-band equalizer. Apps get the result as the input
+  **Monolith Mic**. **Listen to the mic** plays it back; use headphones.
+- **Audio** has a 10-band equalizer with presets. **More effects** has bass and volume boost (high values can
+  distort), the virtualizer and 8D, both for headphones. The result is the output **Monolith Audio**. The effects start
+  with PipeWire at login, even without the shell.
+- **Bar** chooses the edge, the style (*Flat*, *Capsule* or *Frame*, a border around the whole screen), the modules
+  and the menus that open when the pointer rests on an edge: the center menu (clock, weather, gauges, player) in the
+  middle of the bar, and the session menu in the middle of the right edge.
+- **Widgets** go on the desktop, under the windows. **Arrange widgets** (`SUPER + B`) adds, moves, resizes and removes
+  them. Scripts can use `qs ipc call widgets list`, `size`, `set` and `option`; new types are described at the top of
+  `quickshell/services/Widgets.qml`.
+- **Network and Bluetooth** replace nm-applet and blueman: networks in range and saved ones, passwords, auto-connect and
+  priority; pairing, connecting, trusting and removing devices. The bar's menus keep the essentials.
+- **Storage** shows disk health and cleans caches. It lists what each item removes and asks for a second click.
+- **Update** compares your clone with its remote and lists the new commits (see
+  [Network requests](#network-requests-made-by-the-shell)).
+- **YouTube Music** (th-ch desktop app) only offers shuffle and repeat through its *API Server* plugin: enable it, and
+  choose *No authorization* or paste a token in Settings → Bar.
+
+Logs: `qs log` for the shell, `journalctl --user -u monolith-micfx` and `-u monolith-audiofx` for the audio effects.
 
 ## Lock screen
 
-`SUPER + Z`, the idle timer (`hypridle`, 10 min), `loginctl lock-session` and the shell's Lock buttons all run
-`~/.config/hypr/scripts/lock.sh`, which starts the MONOLITH lock screen: `~/.config/quickshell/lock.qml`, a
-Quickshell process of its own (a crash or reload of the shell never unlocks the screen).
+`SUPER + Z`, 10 minutes without use, `loginctl lock-session` and the shell's Lock buttons run
+`~/.config/hypr/scripts/lock.sh`. The lock screen is a process of its own, so a crash or reload of the shell never
+unlocks the screen. It checks the password with PAM and requests nothing from the network.
 
-Suspend and hibernate from the shell, the lock screen or the idle timer go through `~/.config/hypr/scripts/sleep.sh`:
-it locks first, asks Hyprland whether the session is locked, and only then sleeps. If the lock does not come up, the
-computer stays awake and a notification says so; only the critical battery action sleeps anyway. `idle.sh`, next to it,
-starts `hypridle` again if it dies (it also locks when the lid is closed); to stop it for good, `pkill hypridle`.
-
-- **Two layouts**, one per theme, over the same logic (`lock/LockContent.qml`: background, clock, password;
-  `lock/LockDefault.qml`, `lock/LockNothing.qml`: the look).
-  - **Default theme**: a centred stack on the main monitor (Settings > Display, else the focused one): a large
-    light clock, the date, the profile picture and greeting (Settings > Profile > *Show on the lock screen*) and the
-    password field; along the bottom, small translucent chips for notifications, the weather, the battery and now
-    playing (with play / pause); suspend, reboot and power off at the bottom right (reboot and power off ask for a
-    second click). The background is a screenshot taken just before locking (kept in
-    `$XDG_RUNTIME_DIR/monolith-lock`, deleted at unlock) that blurs and dims in as the lock appears, with an even
-    dot grid; the background stays translucent, never a solid colour.
-  - **Nothing theme**: the dashboard: a Doto clock, the date with the ISO week, the greeting, notifications and
-    weather, the password field of LEDs; on the right weather, today's date, a gauge (the GPU while it is awake, else
-    the CPU), now playing (hidden when nothing plays) and the system card (CPU, memory, GPU temperature, disk, CPU of
-    the last minute). The parts light up in steps when it opens. The background is the current wallpaper, blurred,
-    darkened and grey, with a dot grid and a halftone corner; for privacy nothing on the screen is captured
-    (`lock.sh` asks `awww` / `swww` which picture each monitor shows and passes only its path).
-  - **Other monitors**: the clock and the date. The clock gets smaller when it would reach the cards.
-- **Password**: PAM, through hyprlock's service (`/etc/pam.d/hyprlock`) when present, else `login`. Enter checks it,
-  Esc clears the field; a wrong password turns the field red and shakes it; Caps Lock shows a notice; with several
-  keyboard layouts the field shows the current one (click to switch).
-- **Data**: nothing is requested from the network. The weather is the last answer the shell saved
-  (`~/.cache/monolith/weather.txt`, shown up to 6 h old), the notification count is asked from the running shell
-  (`qs ipc call notifs count`), the processor readings come from the same sampler as the bar (a sleeping dedicated GPU
-  is never woken).
-- **hyprlock as fallback**: Settings > System > *Lock screen* chooses `MONOLITH` or `hyprlock`
-  (`hypr/hyprlock.conf`). `lock.sh` also falls back to hyprlock when the MONOLITH lock does not lock within 5 s,
-  and when it dies while the session is locked (`misc:allow_session_lock_restore` lets hyprlock take over). Its log
-  is `$XDG_RUNTIME_DIR/monolith-lock/log`.
+- **Suspend and hibernate** lock first (`hypr/scripts/sleep.sh`). If the lock does not come up, the computer stays awake
+  and a notification says so; only the critical battery action sleeps anyway.
+- **Background**: the default theme blurs a screenshot taken just before locking, deleted at unlock. The Nothing theme
+  uses the wallpaper and captures nothing.
+- **What it shows**: Settings > Profile has the picture, the name and now playing; Settings > System chooses between
+  the MONOLITH lock screen and `hyprlock`, which also takes over if the first one fails.
+- **To stop locking when idle**: `pkill hypridle`. It also locks when the lid closes.
 - **Testing safely**: keep a second TTY logged in (`Ctrl + Alt + F3`). If the screen ever stays locked without a
   usable prompt, run `hyprlock` there with `WAYLAND_DISPLAY` and `HYPRLAND_INSTANCE_SIGNATURE` of the session, or
   `hyprctl --instance 0 dispatch 'hl.dsp.exit()'` to end the session.
 
 ## Authentication (polkit)
 
-Requests for an administrator password (`pkexec`, Storage cleanup, disks, printers...) are answered by the shell's
-own polkit agent (`quickshell/polkit/`, Quickshell's `Quickshell.Services.Polkit`); `lxqt-policykit` is no longer
-needed or started.
+The shell answers requests for an administrator password (`pkexec`, disks, printers...) with its own dialog
+(`quickshell/polkit/`). It shows what asks and as whom. The password goes straight to polkit's helper: the shell never
+stores, logs or validates it.
 
-- **Dialog**: centred on the focused monitor, above everything, holding the keyboard while it is up. It shows what
-  asks (the message and the action id from polkit), as whom (Tab switches when several users may answer), and the
-  prompt. Enter answers, Esc or **Cancel** cancels. A wrong password shakes the field (default) or flashes it red
-  (Nothing) and asks again; requests that arrive together are shown one after the other. Each theme has its own
-  skin (`SkinDefault.qml`, `SkinNothing.qml`) over the same logic (`AuthDialog.qml`).
-- **The password** goes straight to polkit's own helper (PAM runs there): the shell validates, stores and logs
-  nothing, never puts it on a command line, and empties the field as soon as it is sent, after a failure and when
-  the request ends. polkitd is not replaced or changed.
-- **Another agent**: if one already holds the session (for example a desktop's own), the shell's cannot register:
-  it shows a notice once and tries again later (15 s, then longer, up to 5 min). `MONOLITH_POLKIT=0` in the
-  shell's environment turns it off. Log lines: `[polkit]` in the Quickshell log.
+If another polkit agent already holds the session, the shell shows a notice and tries again later.
+`MONOLITH_POLKIT=0` in the shell's environment turns its agent off.
 
 ## Screenshots and recording
 
-`SUPER + SHIFT + Delete` (area), `SUPER + Delete` (monitor) and `SUPER + R` (record) open the shell's capture
-overlay on the focused monitor (`quickshell/capture/`, `services/Capture.qml`); `qs ipc call capture open
-region|window|screen|record` does too. The screen freezes (grim takes the frame) and dims outside the selection.
+| Keys | Opens |
+|---|---|
+| `SUPER + SHIFT + Delete` | capture an area |
+| `SUPER + Delete` | capture the monitor |
+| `SUPER + R` | record a region or the monitor; again to stop |
 
-- **Modes** (chips at the bottom, `Tab` / `Shift + Tab`): region (drag), window (the window under the pointer on
-  this workspace, a click captures it; `Space` jumps to it), screen (a click captures), record (drag a region, or
-  `Enter` for the whole monitor). Guide lines cross the screen at the pointer; the loupe magnifies the pixels under
-  it with the position and the colour.
-- **Keys**: `Enter` captures, `E` captures and opens the editor, `C` copies the colour under the loupe (hex),
-  `T` cycles the timer (off / 3 / 10 s; with a timer the live screen is captured after the countdown), `Esc` or a
-  right click cancels. The capture binding again during a countdown cancels it.
-- **After a capture**: a short flash, the file in the screenshot folder, the picture in the clipboard, and a card in
-  the corner (open, edit, copy the path, delete) that leaves by itself; clicking the picture opens the editor.
-- **Editor**: pen, arrow, rectangle, pixelate, text (`P A R B T`); red, white, black, grey (`1`-`4`); three
-  thicknesses (`[` `]`); `Ctrl + Z` undoes; `Enter` / `Ctrl + S` saves over the file and copies it; `Esc` drops the
-  marks. `qs ipc call capture edit <file.png>` opens it on any picture.
-- **Recording**: gpu-screen-recorder, region or monitor, with the timer; a red dot and the time in the bar (click to
-  stop); `SUPER + R` again stops; a card shows the video. It picks the GPU that drives the monitor (a sleeping
-  dedicated GPU is not woken). If it does not start, a notification shows its error (log in
-  `$XDG_RUNTIME_DIR/monolith-capture/rec.log`).
-- **Settings > Capture**: screenshot folder (empty = `~/Pictures/Screenshots`), file name
-  (`%Y %m %d %H %M %S`, `%F`, `%T`), copy to the clipboard, sound on capture (freedesktop's `screen-capture`
-  sound with `pw-play`, when the sound theme is installed), freeze the screen while selecting, preview card time
-  (0 = no card); sorting (below); recording folder (empty = the XDG videos folder, else `~/Videos`), audio (none, output,
-  microphone, both), frames per second, quality, cursor, codec.
-- **Without the shell** the same keys keep the old flow: `grim` + `slurp`, saved where `monolith-shots` says (below;
-  `~/Pictures/Screenshots` without it), and `hypr/scripts/toggle-gsr.sh` for recording (same pid file, so either one
-  stops what the other started).
+In the overlay, `Tab` changes the mode (region, window, screen, record), `Enter` captures, `E` captures and opens the
+editor, `C` copies the colour under the pointer, `T` sets a timer and `Esc` cancels. The picture is saved in
+`~/Pictures/Screenshots` and copied. A card in the corner opens, edits or deletes it.
+
+The editor has pen, arrow, rectangle, pixelate and text (`P A R B T`). `Ctrl + Z` undoes, `Enter` saves over the file,
+`Esc` drops the marks. Folders, file name, sound, audio and quality are in Settings > Capture. Without the shell, the
+same keys use `grim`, `slurp` and `hypr/scripts/toggle-gsr.sh`.
 
 ### Screenshots sorted by game / app
 
-`~/.local/bin/monolith-shots` (Python, standard library only) files every screenshot in a subfolder of the
-screenshot folder: one per game, `desktop/` for the rest (browsers, terminals, windows, the desktop, and anything
-uncertain), for example `~/Pictures/Screenshots/rocket-league/`, `terraria/`, `desktop/`. A folder is created the
-first time a new game is seen.
+`~/.local/bin/monolith-shots` saves each screenshot in a folder per game (`rocket-league/`, `terraria/`), and in
+`desktop/` when it is something else or uncertain. Settings > Capture turns this off, gives every app a folder, sorts
+old screenshots and undoes the last sort.
 
-- **Decided before the file is written**: the shell (and the bindings without the shell) ask `monolith-shots path`
-  for the path, so a new screenshot is never moved afterwards (the card, the editor and the clipboard keep it). The
-  card shows the folder (`region · rocket-league · 15:30`).
-- **Which window**: the one picked in window mode; in a region, the window on top in at least 60 % of it; in screen
-  mode, the fullscreen window, or one on top in 90 % of the monitor. Anything else is `desktop`. A window
-  captured in window mode counts as fullscreen: its app gets its own folder (`mpv/`, `discord/`), unless it is a
-  browser, terminal, file manager or editor (`desktop`).
-- **Several signals, weighted** (the strongest wins; a close runner-up from another folder is a contradiction and
-  goes to `desktop`, so does anything below the threshold): your rules (100); the Steam app id, from the game's
-  environment (`SteamAppId`), Steam's launcher (`reaper … AppId=N`) or its folder under `steamapps/common`, named
-  from the library's manifest (90); the process (executable, command line) against the known games (80); the
-  window class (75); desktop apps by class (60, to `desktop`); the window title (55); a game run through Wine /
-  Proton / gamescope / Lutris / Heroic, named after its title or executable (45); a fullscreen app or a
-  window captured in window mode, named after its class (40). Rocket League and Terraria (and tModLoader) are known on any store. A gamescope or Wine window is
-  looked up through its child processes.
-- **Your rules**: `~/.config/monolith/screenshot-rules.json`, regular expressions (case ignored):
-  `{"rules": [{"folder": "minecraft", "class": "^Minecraft"}, {"folder": "osu", "exe": "osu!"}], "desktop":
-  ["^obsidian$"]}` (`class`, `title`, `exe`, and `name` for the file name / metadata of old screenshots).
-- **Old and loose screenshots**: `monolith-shots sort` files the images left at the top of the folder and the
-  screenshots at the top of `~/Pictures` and of the XDG pictures folder (only names a screenshot tool writes: the
-  shell's format, grim's, "Screenshot…", "Captura de tela…"), with standard names (the file-name format applied to
-  the date in the name, the metadata, or the file's date; a name without a date is kept after it). Those have no
-  record of the window, so only their name and metadata (PNG text, EXIF) can place them; otherwise `desktop`. The
-  image's size against the monitors tells a full screen. It runs once per session (20 s after the shell starts), a
-  moment after each capture, and from Settings > Capture; files younger than 30 s are left alone.
-- **Duplicates**: identical files (SHA-256) are not kept twice: the newer copy goes to `_duplicates/` for you to
-  check. Nothing is ever deleted or re-encoded; a move to another file system is copied, verified and only then
-  removed. A file already in a subfolder is never moved again (move one by hand and it stays there).
-- **Transparent and reversible**: every move is in `~/.local/state/monolith/screenshots/moves.jsonl`;
-  `monolith-shots undo` (or *Undo the last sort* in Settings) puts the last run back. `monolith-shots status` lists
-  the folders, `explain <file>` says why a file is where it is, `classify` shows the decision for the screen right
-  now with its evidence, `move <file> <folder>` corrects one, `sort --dry-run` shows what would move. Window titles
-  are never stored.
-- **Settings > Capture > Screenshot sorting**: sort by game / app (off = everything at the top of the folder, and
-  nothing is moved on its own), own folders for *games, fullscreen apps and windows* or *every app*, split by kind
-  (`<folder>/region|window|screen/`), sort now, undo, open the folder.
+- **Your rules** go in `~/.config/monolith/screenshot-rules.json`, as regular expressions on `class`, `title` or `exe`:
+  `{"rules": [{"folder": "minecraft", "class": "^Minecraft"}], "desktop": ["^obsidian$"]}`.
+- **Old screenshots** loose in the folder or in `~/Pictures` are sorted once per session. Only names that screenshot
+  tools write are touched, and never a file already in a subfolder.
+- **Nothing is deleted**: identical copies go to `_duplicates/`, and `monolith-shots undo` puts the last run back.
+- **More commands**: `monolith-shots status`, `explain <file>`, `move <file> <folder>`, `sort --dry-run`.
 
 ## Clipboard history
 
-`SUPER + V` opens the clipboard history (`quickshell/clip/`, `services/Clipboard.qml`; `qs ipc call clipboard
-toggle` does too): the launcher's overlay (same size and place; a drawer of the frame with the frame bar), one
-column. Without the shell the same key lists the history in rofi.
+`SUPER + V` opens the clipboard history: search, filters (`Tab`) and a preview of the selected entry. Without the shell, the
+same key lists the history in rofi.
 
-- **Storage**: [cliphist](https://github.com/sentriz/cliphist). `hypr/scripts/clipboard.sh watch`, started by
-  `hypr/modules/autostart.lua`, runs one `wl-paste --watch` for text and one for images; each copy goes through
-  `clipboard.sh store`, which skips it while the history is paused, while the session is locked (the MONOLITH lock
-  screen or hyprlock), when it is marked sensitive (password managers: `x-kde-passwordManagerHint = secret`) and
-  when the focused window's class is in the ignored apps. Each stored copy appends its time to
-  `~/.local/state/monolith/clip-times`, which the shell watches: the list updates by itself, nothing polls.
-- **List**: search plus filter chips (all, text, links, images, pinned; `Tab` / `Shift + Tab`). One low row per
-  entry: the type (text, code, link, file; a colour shows as a swatch of itself, an image as a thumbnail), the
-  content on one line, type / size / age, a pin mark and the index. A discreet count at the bottom right.
-- **Preview**: no side panel. When the arrows rest, the selected row grows inline: up to 6 lines of its text, or a
-  larger thumbnail. Only that row's text is decoded, and images only for the rows on screen (thumbnails in
-  `$XDG_RUNTIME_DIR/monolith-clip/thumbs`, gone at logout).
-- **Keys**: `Enter` pastes (copies the entry, then sends `Ctrl + V` to the window that had the focus, or
-  `Ctrl + Shift + V` in a terminal, through Hyprland: no `wtype` or `ydotool`), `Shift + Enter` only copies,
-  `Ctrl + P` pins / unpins, `Del` deletes (twice for a pinned entry), `Ctrl + Del` clears what is not pinned
-  (`Enter` confirms), `Esc` closes. A click is `Enter`; a right click opens the actions.
-- **Pins** are kept apart, in `~/.local/share/monolith/clip-pins/` (one file per pin plus `index.json`): they
-  outlive the item limit and clearing the history.
-- **Settings > Clipboard**: keep a history (off = paused), item limit (pins do not count), `Enter` pastes or only
-  copies, clear the history (two clicks), skip sensitive copies, ignored apps (window classes, comma separated;
-  KeePassXC, Bitwarden and 1Password by default).
-- Opening it with 500 entries takes about 40 ms the first time and about 10 ms after that, until the overlay is
-  built (one frame follows).
+- **Keys**: `Enter` pastes, `Shift + Enter` only copies, `Ctrl + P` pins, `Del` deletes, `Ctrl + Del` clears what is not
+  pinned, `Esc` closes. A right click opens the actions.
+- **Not stored**: copies marked sensitive by password managers, copies from the ignored apps (KeePassXC, Bitwarden and
+  1Password by default), and anything copied while the session is locked or the history is paused.
+- **Pins** outlive the item limit and clearing the history. They are in `~/.local/share/monolith/clip-pins/`.
+- **Settings > Clipboard** has the item limit, the ignored apps, pause and clear.
 
 ## Bluetooth auto-reconnect
 
-BlueZ keeps the pairing across reboots but does not ask for a connection after a boot. `monolith-bt-reconnect`, a
-systemd user service (`~/.config/systemd/user/monolith-bt-reconnect.service`, enabled by the installer together
-with `bluetooth.service`), does it without the shell:
+`monolith-bt-reconnect` is a user service that connects your devices again after a boot, a resume or a lost link,
+without the shell. It covers devices that were connected and are paired and **trusted**; the Bluetooth menu trusts a
+device when it connects it.
 
-- **Which devices**: the ones that were connected and are still paired and **trusted** (the Bluetooth menu trusts
-  a device when it connects it; for one paired elsewhere, `bluetoothctl trust <address>`). The list is kept in
-  `~/.local/state/monolith/bt-reconnect.json`. On its first run it takes the devices connected at that moment.
-- **When**: at login, when the adapter appears or turns on, after `bluetoothd` restarts, after a resume, when
-  discovery sees the device, and after a link loss (out of range). A device that is off is tried again at growing
-  intervals (2 s, 5 s, 10 s … up to 2 min, 5 min after half an hour; keyboards, mice and gamepads, which reconnect
-  to the computer by themselves, less often). Headphones wait until PipeWire is up. One connection at a time.
-- **What it leaves alone**: a device disconnected on this computer (menu, Settings, `bluetoothctl`) stays
-  disconnected until it is connected again; one that hangs up by itself (turned off, switched to the phone) is not
-  polled, and comes back at the next boot or resume, or when it reconnects by itself. Turning Bluetooth off or
-  suspending does not forget anything. A device that is forgotten, unpaired or untrusted is dropped. Trust and
-  `/etc/bluetooth/main.conf` are never changed.
-- **Check / logs**: `~/.local/bin/monolith-bt-reconnect --status` lists the paired devices and which ones are
-  restored; `journalctl --user -u monolith-bt-reconnect` shows each attempt. Turn it off with
-  `systemctl --user disable --now monolith-bt-reconnect` (NixOS: `monolith.bluetooth.autoReconnect = false`).
+- A device you disconnect on this computer stays disconnected until you connect it again. One that is off is tried at
+  growing intervals.
+- `~/.local/bin/monolith-bt-reconnect --status` lists the devices; `journalctl --user -u monolith-bt-reconnect` shows
+  each attempt.
+- Turn it off in Settings > Bluetooth, or with `systemctl --user disable --now monolith-bt-reconnect`
+  (NixOS: `monolith.bluetooth.autoReconnect = false`).
 
 ## Network requests made by the shell
 
