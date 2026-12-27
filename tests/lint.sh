@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # lint.sh - static checks for everything in the repository that runs: shell scripts (bash -n, shellcheck),
 # the Hyprland Lua config (luac -p, luacheck), Python tools and the Quickshell QML (qmllint, syntax only: the
-# Quickshell types are not known to qmllint, so its type warnings are not a failure).
+# Quickshell types are not known to qmllint, so its type warnings are not a failure). GitHub Actions are pinned by commit.
 # A tool that is not installed is reported as "skip" and does not fail the run, unless --strict is given.
 # Usage: bash tests/lint.sh [--strict]
 set -uo pipefail
@@ -76,6 +76,17 @@ if [[ -n $QMLLINT ]]; then
     done
 else
     skip qmllint
+fi
+
+echo "== workflows"
+# a tag can be moved to other code, a commit cannot: every action from outside is pinned by its full SHA. Only the
+# plain form "uses: owner/action@<40 hex> # version" (or @sha256:<64 hex>, or a local ./path) passes; any other way to write it fails
+WF=()
+for f in "${FILES[@]}"; do [[ $f == .github/*.y*ml && -f $f ]] && WF+=("$f"); done
+if (( ${#WF[@]} )); then
+    loose=$(grep -nHE "^[[:space:]]*(-[[:space:]]+)?(\{(.*,)?[[:space:]]*)?[\"']?uses[\"']?[[:space:]]*:" "${WF[@]}" |
+        grep -vE '^[^:]+:[0-9]+:[[:space:]]*(-[[:space:]]+)?uses:[[:space:]]+(\./[^[:space:]]+|[^@[:space:]"]+@([0-9a-f]{40}|sha256:[0-9a-f]{64}))([[:space:]]+#.*)?$' || true)
+    if [[ -z $loose ]]; then ok "actions pinned by commit (${#WF[@]} files)"; else ko "actions pinned by commit"; printf '%s\n' "$loose" | sed 's/^/        /'; fi
 fi
 
 echo

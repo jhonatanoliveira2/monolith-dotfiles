@@ -94,7 +94,7 @@ for p in configs/.config/hypr configs/.config/quickshell configs/.config/fish co
     scripts/install.sh scripts/backup.sh scripts/check-dependencies.sh \
     docs/instalacao.md docs/installation.md docs/configuracao.md docs/config.md \
     docs/problemas-conhecidos.md docs/troubleshooting.md \
-    .gitignore LICENSE packages.txt README.md README.pt-br.md CONTRIBUTING.md CONTRIBUTING.en.md; do
+    .gitignore LICENSE SECURITY.md packages.txt README.md README.pt-br.md CONTRIBUTING.md CONTRIBUTING.en.md; do
     [[ -e $p ]] && ok || ko "missing: $p"
 done
 
@@ -104,6 +104,16 @@ for p in flake.nix flake.lock nix/meta.nix nix/packages.nix nix/pkgs/default.nix
     templates/nixos/configuration.nix branding/build.sh greeter/shell.qml wallpapers \
     docs/nixos.md docs/nixos.pt-br.md docs/nothing-theme.md docs/nothing-theme.pt-br.md THIRD-PARTY-CREDITS.md; do
     [[ -e $p ]] && ok || ko "missing: $p"
+done
+
+echo "== public repository"
+# a link to an absolute path is broken everywhere else and shows the author's folders
+while IFS= read -r l; do
+    if [[ $(readlink "$l") == /* ]]; then ko "link to an absolute path: $l"; else ok; fi
+done < <(find . -type l -not -path './.git/*' -not -path './result*' -not -path './.claude/*' -not -path './.agents/*')
+# images are not covered by the MIT license of the code: each one shipped is named in the credits
+for f in wallpapers/static/*; do
+    grep -qF "${f##*/}" THIRD-PARTY-CREDITS.md && ok || ko "image without credits: $f"
 done
 
 echo "== one repository: nothing points at the old branches"

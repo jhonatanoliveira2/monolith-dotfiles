@@ -33,6 +33,7 @@ EXCLUDES=(
     'wpg/schemes'              # generated colour schemes (contain absolute paths)
     'wpg/sequences'            # generated terminal escape sequences
     'wpg/samples'              # generated previews
+    'wpg/.current'             # link to this machine's current wallpaper (wpgtk makes it again)
     'wal/colors*'              # pywal cache
     'wal/sequences'            # pywal cache
     '*.bak' '*~' '*.swp' '*.tmp' '*.log' '__pycache__' '.git' '.DS_Store'

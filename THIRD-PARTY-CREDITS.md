@@ -15,6 +15,7 @@ Partes do conteúdo em `configs/` e suas dependências podem ter licenças próp
 | `nix/nothing/tokens.nix`, `components/EdgeGlow.qml`, `DotMeter.qml`, `LedRing.qml` (tema Nothing) | Paleta em cinzas, as três vozes tipográficas, medidores de LEDs e a luz que percorre a borda: ideias do NIHIL Shell, reescritas para o Monolith (nenhum arquivo QML copiado) | NIHIL Shell: MIT |
 | `nix/nothing/fastfetch-logo.txt` (tema Nothing) | O floco de neve do NixOS reduzido a uma matriz de 19 × 17 LEDs | NixOS artwork, CC-BY 4.0; a marca NixOS pertence à NixOS Foundation |
 | fontes do tema Nothing (`nix/pkgs/nothing-fonts.nix`) | [Doto](https://github.com/oliverlalan/Doto), [Space Grotesk](https://github.com/floriankarsten/space-grotesk) e [Space Mono](https://github.com/googlefonts/spacemono), baixadas do repositório google/fonts no build; não estão no repositório | SIL Open Font License 1.1 (textos instalados com as fontes) |
+| `wallpapers/static/blue_sky.png`, `wallpapers/static/orange_horizon_snowy_ridge.jpg` | Wallpapers padrão | **Não** cobertos pela licença MIT: autor e licença desconhecidos; os direitos são dos autores. Se um deles for seu, abra uma [issue](https://github.com/jhonatanoliveira2/monolith-dotfiles/issues) para receber o crédito ou pedir a remoção |
 
 ### Programas usados pelo shell (não distribuídos aqui)
 
@@ -41,6 +42,7 @@ Parts of the content in `configs/` and its dependencies may carry their own lice
 | `nix/nothing/tokens.nix`, `components/EdgeGlow.qml`, `DotMeter.qml`, `LedRing.qml` (Nothing theme) | Grey palette, the three type voices, LED meters and the light running along the edge: ideas from NIHIL Shell, rewritten for Monolith (no QML file copied) | NIHIL Shell: MIT |
 | `nix/nothing/fastfetch-logo.txt` (Nothing theme) | The NixOS snowflake reduced to a 19 × 17 matrix of LEDs | NixOS artwork, CC-BY 4.0; the NixOS mark belongs to the NixOS Foundation |
 | Nothing theme fonts (`nix/pkgs/nothing-fonts.nix`) | [Doto](https://github.com/oliverlalan/Doto), [Space Grotesk](https://github.com/floriankarsten/space-grotesk) and [Space Mono](https://github.com/googlefonts/spacemono), downloaded from the google/fonts repository at build time; not in the repository | SIL Open Font License 1.1 (texts installed with the fonts) |
+| `wallpapers/static/blue_sky.png`, `wallpapers/static/orange_horizon_snowy_ridge.jpg` | Default wallpapers | **Not** covered by the MIT license: author and license unknown; the rights belong to their authors. If one of them is yours, open an [issue](https://github.com/jhonatanoliveira2/monolith-dotfiles/issues) to be credited or to have it removed |
 
 ### Programs the shell uses (not distributed here)
 

@@ -24,6 +24,7 @@ secrets.*
 configs/.config/micro/backups/
 configs/.config/fish/fish_variables
 configs/.config/fish/conf.d/*.env.fish
+configs/.config/wpg/.current
 # --- backups, caches, editor and OS leftovers -----------------------------------
 *.bak
 *.swp

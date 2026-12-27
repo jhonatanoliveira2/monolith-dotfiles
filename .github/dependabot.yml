@@ -1,0 +1,16 @@
+# The actions of ci.yml are pinned by commit, so they do not move on their own: once a month, one pull request brings
+# the new versions of all of them. Bring the change in with a signed commit: Settings > Update refuses anything else
+version: 2
+updates:
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: monthly
+    # a bad release is usually found in its first days
+    cooldown:
+      default-days: 7
+    groups:
+      actions:
+        patterns: ["*"]
+    commit-message:
+      prefix: ci
