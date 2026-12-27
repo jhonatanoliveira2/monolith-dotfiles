@@ -114,14 +114,19 @@ Logs: `qs log` para o shell, `journalctl --user -u monolith-micfx` e `-u monolit
 
 `SUPER + Z`, 10 minutos sem uso, `loginctl lock-session` e os botões Bloquear do shell rodam
 `~/.config/hypr/scripts/lock.sh`. A tela de bloqueio é um processo separado, então uma queda ou recarga do shell nunca
-desbloqueia a tela. Ela confere a senha com o PAM e não pede nada à rede.
+desbloqueia a tela. Ela confere a senha com o PAM e não pede nada à rede, a não ser uma verificação da conexão quando você
+clica em *Verificar* no cartão de rede.
 
 - **Suspender e hibernar** bloqueiam primeiro (`hypr/scripts/sleep.sh`). Se o bloqueio não aparece, o computador continua
   ligado e uma notificação avisa; só a ação de bateria crítica suspende mesmo assim.
 - **Fundo**: o tema padrão desfoca uma captura feita logo antes de bloquear, apagada ao desbloquear. O tema Nothing usa o
   wallpaper e não captura nada.
-- **O que ela mostra**: Configurações > Perfil tem a foto, o nome e a música tocando; Configurações > Sistema escolhe
-  entre a tela de bloqueio do MONOLITH e o `hyprlock`, que também assume se a primeira falhar.
+- **O que ela mostra**: no tema padrão, um painel de vidro no monitor principal com clima, CPU, RAM, temperatura, disco e
+  rede, a senha, as notificações e a música tocando; os outros monitores mostram a hora e a data. Configurações > Perfil
+  esconde a foto e o nome, a música ou as notificações; Configurações > Sistema escolhe entre a tela de bloqueio do MONOLITH e o
+  `hyprlock`, que também assume se a primeira falhar.
+- **Privacidade**: no tema padrão, o texto das notificações pode ser lido e limpo sem a senha. Desative
+  *Mostrar as notificações na tela de bloqueio* (Configurações > Perfil) para mostrar só a quantidade.
 - **Para não bloquear por inatividade**: `pkill hypridle`. É ele que também bloqueia ao fechar a tampa.
 - **Testar com segurança**: deixe outro TTY logado (`Ctrl + Alt + F3`). Se a tela ficar bloqueada sem um campo que
   funcione, rode lá o `hyprlock` com `WAYLAND_DISPLAY` e `HYPRLAND_INSTANCE_SIGNATURE` da sessão, ou

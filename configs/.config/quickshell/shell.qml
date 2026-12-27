@@ -208,7 +208,14 @@ ShellRoot {
 
     // Notifications kept in the history: `qs ipc call notifs count` (the lock screen, lock.qml, shows it)
     IpcHandler {
+        id: notifsIpc
         target: "notifs"
         function count(): int { return Notifs.count }
+        // the lock screen of the default theme (lock/NotifList.qml) reads the list, listens to
+        // `changed` (qs ipc listen notifs changed) and clears it
+        signal changed(count: int)
+        function list(): string { return Notifs.snapshot() }
+        function clear(): void { Notifs.clearAll() }
     }
+    Connections { target: Notifs; function onChanged() { notifsIpc.changed(Notifs.count) } }
 }

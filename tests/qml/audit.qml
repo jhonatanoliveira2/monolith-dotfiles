@@ -46,6 +46,8 @@ ShellRoot {
             r("detectGone", MicFx.detected("pm\tpacman\naur\t\ncc\t1\n") + "/" + MicFx.wanted)
             const e = Registry.entries.find(x => x.id === "lockMedia")
             r("lockMedia", e ? e.page + "/" + e.get() : "none")
+            const n = Registry.entries.find(x => x.id === "lockNotifs")
+            r("lockNotifs", n ? n.page + "/" + n.get() : "none")
         }
     ]
     function genFile(name) { shot.command = ["sh", "-c", 'f="$HOME/.config/hypr/generated/monitors.lua"; [ -f "$f" ] && w=$(grep -o "mode = \\"[0-9x]*" "$f") || w=absent; echo "RESULT file_$1=$w"', "sh", name]; shot.running = true }

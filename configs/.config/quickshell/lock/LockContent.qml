@@ -9,8 +9,9 @@ import "../components"
 // here: the see-through background, the time, the notification count, the password check (`auth`) and the stage
 // drawn for 1920 x 1080 and scaled to the screen. What the screen looks like is a skin of its own, so the two
 // identities stay apart:
-//   lock/LockDefault.qml - the default theme: a calm centred stack (time, date, greeting, password), a row of
-//                          status chips and the session buttons; the desktop goes out of focus behind it
+//   lock/LockPanel.qml   - the default theme, main monitor: a glass panel (weather, system, password, notifications,
+//                          media); the desktop goes out of focus behind it
+//   lock/LockDefault.qml - the default theme, other monitors: the time and the date
 //   lock/LockNothing.qml - the Nothing theme: the dot-matrix dashboard (Doto clock, cards, LED password)
 // The background is always the screen behind the lock, never a flat fill: the default theme blurs the screenshot
 // lock.sh took of this monitor; the Nothing theme blurs the wallpaper this monitor shows (lock.sh notes its path
@@ -36,6 +37,12 @@ Rectangle {
         onTriggered: { surf.now = new Date(); interval = 60000 - (Date.now() % 60000) + 50; restart() }
     }
 
+    // the time in the format chosen in Settings: "13" "05" "", or "1" "05" "PM"
+    readonly property bool h24: Settings.clock24 !== false
+    readonly property string hours: h24 ? Qt.formatTime(now, "HH") : String(now.getHours() % 12 || 12)
+    readonly property string minutes: Qt.formatTime(now, "mm")
+    readonly property string half: h24 ? "" : now.getHours() < 12 ? "AM" : "PM"
+
     // ── background: the screen behind the lock, out of focus ──
     FileView { id: wallFile; path: surf.nothing && surf.wallNote ? surf.wallNote : ""; blockLoading: true; printErrors: false }
     readonly property string wall: surf.nothing && surf.wallNote ? String(wallFile.text() || "").trim() : ""
@@ -53,19 +60,24 @@ Rectangle {
     property real defocus: nothing ? 1 : 0
     Component.onCompleted: if (!nothing) blurIn.start()
     NumberAnimation { id: blurIn; target: surf; property: "defocus"; to: 1; duration: Theme.dur(460); easing.type: Easing.BezierSpline; easing.bezierCurve: Theme.easeOut }
-    NumberAnimation { id: blurOut; target: surf; property: "defocus"; to: 0; duration: Theme.dur(260); easing.type: Easing.BezierSpline; easing.bezierCurve: Theme.easeOut }
+    SequentialAnimation {
+        id: blurOut
+        PauseAnimation { duration: Theme.dur(280) }      // the panel closes first (580 ms in all, as in lock.qml)
+        NumberAnimation { target: surf; property: "defocus"; to: 0; duration: Theme.dur(300); easing.type: Easing.BezierSpline; easing.bezierCurve: Theme.easeOut }
+    }
     Connections { target: surf.auth; function onLeavingChanged() { if (surf.auth.leaving && !surf.nothing) { blurIn.stop(); blurOut.start() } } }
     MultiEffect {
         visible: bgImg.status === Image.Ready
         anchors.fill: parent
         source: bgImg
+        autoPaddingEnabled: surf.nothing        // (the default theme's screen keeps its edges: no dark band around it)
         blurEnabled: true; blurMax: 64; blur: surf.defocus
-        brightness: (surf.nothing ? -0.5 : -0.2) * surf.defocus
+        brightness: surf.nothing ? -0.5 : 0
         saturation: surf.nothing ? -1 : -0.15 * surf.defocus
     }
-    // the dot grid in both themes (the default theme keeps it even, the user's choice); the halftone corner of the
-    // Nothing reference on its main monitor
-    DotGrid { visible: true; anchors.fill: parent; pitch: 32; dot: 2.2; color: surf.nothing ? Theme.white : Theme.foreground; strength: surf.nothing ? 0.16 : 0.2 * surf.defocus }
+    Rectangle { visible: !surf.nothing; anchors.fill: parent; color: "#000000"; opacity: 0.22 * surf.defocus }
+    // Nothing: the dot grid, and the halftone corner of the reference on its main monitor
+    DotGrid { visible: surf.nothing; anchors.fill: parent; pitch: 32; dot: 2.2; color: Theme.white; strength: 0.16 }
     Halftone {
         visible: surf.nothing && surf.primary
         anchors { right: parent.right; bottom: parent.bottom }
@@ -73,7 +85,7 @@ Rectangle {
         strength: 0.2
     }
 
-    // notifications kept by the shell (asked through its IPC; nothing is shown when the shell is not running)
+    // Nothing: how many notifications the shell keeps (asked through its IPC; nothing is shown when the shell is not running)
     QtObject {
         id: notifs
         property int count: 0
@@ -88,7 +100,7 @@ Rectangle {
         }
         onExited: code => { if (code !== 0) notifs.known = false }
     }
-    Timer { interval: 15000; repeat: true; triggeredOnStart: true; running: surf.primary; onTriggered: if (!notifProc.running) notifProc.running = true }
+    Timer { interval: 15000; repeat: true; triggeredOnStart: true; running: surf.primary && surf.nothing; onTriggered: if (!notifProc.running) notifProc.running = true }
 
     // ── the skin, drawn for 1920 x 1080 ──
     readonly property real k: Math.max(0.4, Math.min(width / 1920, height / 1080))
@@ -99,10 +111,11 @@ Rectangle {
         Loader {
             id: skin
             anchors.fill: parent
-            sourceComponent: surf.nothing ? nothingSkin : defaultSkin
+            sourceComponent: surf.nothing ? nothingSkin : surf.primary ? panelSkin : defaultSkin
             onLoaded: if (surf.primary && item.focusInput) item.focusInput()
         }
     }
+    Component { id: panelSkin; LockPanel { frame: surf } }
     Component { id: defaultSkin; LockDefault { frame: surf } }
     Component { id: nothingSkin; LockNothing { frame: surf } }
     // `primary` is known once the surface knows its monitor: the field takes the keyboard then

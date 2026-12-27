@@ -36,8 +36,40 @@ Singleton {
     // by 1000 kept a 5 s notification on screen for 83 minutes. A value under 100 can only be seconds (nobody
     // asks for a toast shorter than 0.1 s), anything else is milliseconds; never shorter than 1 s, to be readable.
     function timeoutMs(t) { return Math.max(1000, t < 100 ? t * 1000 : t) }
+    // What the lock screen of the default theme shows, through `qs ipc call notifs list` (shell.qml).
+    // Texts leave without markup; `time` is 0 for a notification received before this shell started counting.
+    signal changed()
+    onHistoryChanged: Qt.callLater(changed)
+    PersistentProperties { id: kept; reloadableId: "notifArrivals"; property string json: "{}" }     // text: a reload cannot carry a JS object over
+    function arrivals() { try { return JSON.parse(kept.json) || {} } catch (e) { return {} } }
+    function plain(s) {
+        return String(s || "").replace(/<br\s*\/?>/gi, "\n").replace(/<\/?[a-zA-Z][^<>]*>/g, "")
+            .replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&quot;/g, '"').replace(/&apos;|&#39;/g, "'").replace(/&amp;/g, "&").trim()
+    }
+    // a theme name or a file another process can load (an image sent as pixels lives only in this one)
+    function iconOf(n) {
+        const img = String(n.image || "")
+        return String(n.appIcon || (/^image:\/\/icon\//.test(img) ? img.slice(13).split("?")[0] : /^(file:\/\/)?\//.test(img) ? img : "") || n.desktopEntry || "")
+    }
+    // notes when a notification arrived, and forgets the closed ones
+    function stamp(id) {
+        const known = arrivals(), next = { [id]: Date.now() }
+        for (const n of history) if (n.id !== id && known[n.id]) next[n.id] = known[n.id]
+        kept.json = JSON.stringify(next)
+    }
+    function snapshot() {
+        const known = arrivals()
+        const list = history.slice().map(n => {
+            return { id: n.id, app: plain(n.appName).slice(0, 60), icon: iconOf(n), summary: plain(n.summary).slice(0, 200),
+                     body: plain(n.body).slice(0, 500), critical: n.urgency === NotificationUrgency.Critical, time: known[n.id] || 0 }
+        })
+        return JSON.stringify(list.sort((a, b) => b.time - a.time || b.id - a.id).slice(0, 60))
+    }
+
     function receive(n) {
         n.tracked = true
+        if (!n.lastGeneration) stamp(n.id)          // (a reload hands the old ones over again)
+        Qt.callLater(changed)
         trim()
         if (Settings.dnd && n.urgency !== NotificationUrgency.Critical) return
         root.arrived(n.urgency === NotificationUrgency.Critical)

@@ -70,9 +70,12 @@ Item {
                 font.variableAxes: ({ "ROND": Nothing.ledShape === "square" ? 0 : 100 })   // Doto's dots: the LED shape
                 anchors.verticalCenter: parent.verticalCenter
             }
-            Digits { text: Qt.formatTime(skin.now, Settings.clock24 === false ? "h" : "HH") }
+            Digits { text: skin.frame.hours }
             Digits { text: ":"; color: Theme.grayLight }
-            Digits { text: Qt.formatTime(skin.now, "mm") }
+            Digits {
+                text: skin.frame.minutes
+                Caption { anchors { left: parent.right; leftMargin: 18; baseline: parent.baseline } text: skin.frame.half; color: Theme.grayLight; font.pixelSize: 24 }
+            }
         }
         Caption {
             opacity: skin.lit(1, 8)

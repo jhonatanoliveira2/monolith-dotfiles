@@ -114,14 +114,19 @@ Logs: `qs log` for the shell, `journalctl --user -u monolith-micfx` and `-u mono
 
 `SUPER + Z`, 10 minutes without use, `loginctl lock-session` and the shell's Lock buttons run
 `~/.config/hypr/scripts/lock.sh`. The lock screen is a process of its own, so a crash or reload of the shell never
-unlocks the screen. It checks the password with PAM and requests nothing from the network.
+unlocks the screen. It checks the password with PAM and requests nothing from the network,
+except a connection check when you click *Check* on the network card.
 
 - **Suspend and hibernate** lock first (`hypr/scripts/sleep.sh`). If the lock does not come up, the computer stays awake
   and a notification says so; only the critical battery action sleeps anyway.
 - **Background**: the default theme blurs a screenshot taken just before locking, deleted at unlock. The Nothing theme
   uses the wallpaper and captures nothing.
-- **What it shows**: Settings > Profile has the picture, the name and now playing; Settings > System chooses between
-  the MONOLITH lock screen and `hyprlock`, which also takes over if the first one fails.
+- **What it shows**: in the default theme, a glass panel on the main monitor with the weather, CPU, RAM, temperature,
+  disk and network, the password, the notifications and what is playing; the other monitors show the time and the date.
+  Settings > Profile hides the picture and name, the music or the notifications; Settings > System chooses between the MONOLITH lock screen
+  and `hyprlock`, which also takes over if the first one fails.
+- **Privacy**: in the default theme the text of your notifications can be read and cleared without the password.
+  Turn off *Show the notifications on the lock screen* (Settings > Profile) to show only how many there are.
 - **To stop locking when idle**: `pkill hypridle`. It also locks when the lid closes.
 - **Testing safely**: keep a second TTY logged in (`Ctrl + Alt + F3`). If the screen ever stays locked without a
   usable prompt, run `hyprlock` there with `WAYLAND_DISPLAY` and `HYPRLAND_INSTANCE_SIGNATURE` of the session, or

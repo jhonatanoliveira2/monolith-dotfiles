@@ -5,16 +5,15 @@ import "../core"
 import "../components"
 import "../dash"
 
-// Password field of the lock screen. The text goes to `auth.buffer` (lock.qml) and Enter submits it to PAM.
-// States: empty (placeholder), typing (one dot / LED per character), checking, wrong (red: the theme's alert),
-// Caps Lock on (a notice under the field, read from Hyprland's keyboard state). Nothing theme: a pill with a
-// row of LEDs; default theme: the lock's square field with round dots.
+// Password field of the Nothing lock screen (the default theme has lock/PanelField.qml). The text goes to `auth.buffer` (lock.qml) and Enter submits it to PAM.
+// States: empty (placeholder), typing (one LED per character), checking, wrong (red: the theme's alert),
+// Caps Lock on (a notice under the field, read from Hyprland's keyboard state).
 Item {
     id: f
     required property QtObject auth
     readonly property bool en: Settings.language === "en"
-    readonly property color failColor: Theme.nothing ? Nothing.alert : (Theme.p.ansi ? Theme.p.ansi[1] : "#e06c75")
-    readonly property color capsColor: Theme.nothing ? Theme.white : (Theme.p.ansi ? Theme.p.ansi[3] : "#e5c07b")
+    readonly property color failColor: Nothing.alert
+    readonly property color capsColor: Theme.white
     property bool caps: false
     property string layout: ""          // keymap of the main keyboard, shown when it has more than one
     property bool multiLayout: false
@@ -44,11 +43,10 @@ Item {
     Rectangle {
         id: box
         width: parent.width; height: 52
-        radius: Theme.nothing ? height / 2 : 14
-        color: Theme.nothing ? Palettes.alpha("#000000", 0.55) : Palettes.alpha(Theme.p.panel, 0.15)
+        radius: height / 2
+        color: Palettes.alpha("#000000", 0.55)
         border.width: 1
-        border.color: f.auth.fail ? f.failColor : input.activeFocus && input.text !== "" ? (Theme.nothing ? Palettes.alpha("#ffffff", 0.45) : Theme.grayLight)
-            : (Theme.nothing ? Palettes.alpha("#ffffff", 0.22) : Palettes.alpha(Theme.p.line, 0.25))
+        border.color: f.auth.fail ? f.failColor : input.activeFocus && input.text !== "" ? Palettes.alpha("#ffffff", 0.45) : Palettes.alpha("#ffffff", 0.22)
         Behavior on border.color { ColorAnimation { duration: Theme.dur(140) } }
 
         // shake on a wrong password
@@ -66,12 +64,12 @@ Item {
         TextInput {
             id: input
             anchors.fill: parent
-            opacity: 0                   // the dots below show it
+            opacity: 0                   // the LEDs below show it
             focus: true
             echoMode: TextInput.Password
             readOnly: f.auth.busy || f.auth.leaving     // not `enabled: false`: a disabled item loses the keyboard focus for good
             onTextChanged: { f.auth.buffer = text; if (text !== "") f.auth.fail = false }
-            onAccepted: f.auth.submit()      // the text stays (dots) while PAM checks it; LockAuth clears it
+            onAccepted: f.auth.submit()      // the text stays (LEDs) while PAM checks it; LockAuth clears it
             Keys.onPressed: event => {
                 if (event.key === Qt.Key_Escape) { text = ""; f.auth.fail = false }
                 f.readKeyboard()
@@ -81,7 +79,7 @@ Item {
 
         // placeholder / state text
         Caption {
-            anchors { left: parent.left; leftMargin: Theme.nothing ? 24 : 18; verticalCenter: parent.verticalCenter }
+            anchors { left: parent.left; leftMargin: 24; verticalCenter: parent.verticalCenter }
             visible: input.text === ""
             text: f.auth.busy ? (f.en ? "Checking…" : "Verificando…")
                 : f.auth.fail ? (f.auth.note || (f.en ? "Wrong password" : "Senha incorreta"))
@@ -90,22 +88,18 @@ Item {
             font.pixelSize: 12
             width: parent.width - 80
         }
-        // one dot per character (at most what fits)
+        // one LED per character (at most what fits)
         Row {
-            anchors { left: parent.left; leftMargin: Theme.nothing ? 24 : 18; verticalCenter: parent.verticalCenter }
-            spacing: Theme.nothing ? 6 : 8
+            anchors { left: parent.left; leftMargin: 24; verticalCenter: parent.verticalCenter }
+            spacing: 6
             Repeater {
                 model: Math.min(input.text.length, 24)
-                delegate: Item {
-                    width: Theme.nothing ? 8 : 9; height: width
-                    Led { visible: Theme.nothing; anchors.fill: parent; lit: true; litColor: f.auth.busy ? Theme.grayMid : Theme.white }
-                    Rectangle { visible: !Theme.nothing; anchors.fill: parent; radius: width / 2; color: f.auth.busy ? Theme.grayMid : Theme.foreground }
-                }
+                delegate: Led { width: 8; height: 8; lit: true; litColor: f.auth.busy ? Theme.grayMid : Theme.white }
             }
         }
         // keyboard layout (only with several), click to switch
         Caption {
-            anchors { right: parent.right; rightMargin: Theme.nothing ? 22 : 16; verticalCenter: parent.verticalCenter }
+            anchors { right: parent.right; rightMargin: 22; verticalCenter: parent.verticalCenter }
             visible: f.multiLayout && f.layout !== ""
             text: f.layout
             font.letterSpacing: 1
@@ -118,7 +112,7 @@ Item {
         Timer { id: kbSoon; interval: 150; onTriggered: f.readKeyboard() }
     }
     Caption {
-        anchors { left: box.left; leftMargin: Theme.nothing ? 24 : 2; top: box.bottom; topMargin: 10 }
+        anchors { left: box.left; leftMargin: 24; top: box.bottom; topMargin: 10 }
         visible: f.caps
         text: f.en ? "Caps Lock is on" : "Caps Lock ativado"
         color: f.capsColor

@@ -337,6 +337,8 @@ Singleton {
             () => Settings.profileOnLock, v => Settings.profileOnLock = v),
         tog("profile", "where", "lockMedia", ["Mostrar a música na tela de bloqueio", "Show the music on the lock screen"], "bloqueio lock música music título title artista artist privacidade privacy player",
             () => Settings.lockMedia, v => Settings.lockMedia = v, { when: () => !Theme.nothing }),
+        tog("profile", "where", "lockNotifs", ["Mostrar as notificações na tela de bloqueio", "Show the notifications on the lock screen"], "bloqueio lock notificação notification mensagem message texto text conteúdo content esconder hide privacidade privacy",
+            () => Settings.lockNotifs, v => Settings.lockNotifs = v, { when: () => !Theme.nothing }),
         tog("profile", "where", "profileAsLogo", ["Usar a foto no lugar do logo do Arch", "Use the picture instead of the Arch logo"], "perfil logo arch barra bar avatar foto",
             () => Settings.profileAsLogo, v => Settings.profileAsLogo = v),
 

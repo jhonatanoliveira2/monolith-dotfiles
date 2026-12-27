@@ -284,6 +284,82 @@ lexpect empty "false:0" "an empty password is not sent"
 lexpect emptyBusy false "an empty password does not start PAM"
 lexpect retry "true:1" "after a failure the right password unlocks"
 
+echo "== lock screen: the panel of the default theme (lock/LockPanel.qml) and its helpers (lock/panel.js)"
+# the shell's IPC, answered by a stub that notes what it was asked
+mkdir -p "$TMP/lockbin"
+cat >"$TMP/lockbin/quickshell" <<'EOF'
+#!/usr/bin/env bash
+echo "$*" >>"$HOME/ipc.log"
+case "$*" in
+    *"notifs list") echo '[{"id":2,"app":"Chat","icon":"","summary":"Ana","body":"the secret","critical":false,"time":1}]' ;;
+    *"notifs count") echo 3 ;;
+    *listen*) exec sleep 20 ;;
+esac
+EOF
+chmod +x "$TMP/lockbin/quickshell"
+lockfiles() {
+    mkdir -p "$HOME_DIR/.cache/t"
+    printf x >"$HOME_DIR/.cache/t/good #1.png"
+    mkfifo "$HOME_DIR/.cache/t/pipe"
+    ln -s /etc/passwd "$HOME_DIR/.cache/t/link"
+    # a link to a file whose path has a line break: its second line reads as the path of the pipe
+    local d="$HOME_DIR/.cache/t"
+    mkdir -p "$d/x"$'\n'"$d"
+    printf x >"$d/x"$'\n'"$d/pipe"
+    ln -s "$d/x"$'\n'"$d/pipe" "$d/lines"
+}
+new_home; lockfiles
+run_harness lockpanel MONOLITH_SETTINGS_READONLY=1 PATH="$TMP/lockbin:$PATH"
+check "loads without QML errors" no_qml_errors
+lexpect skins "1/1,0/0" "the main monitor shows the panel and the only password field; the other one neither"
+lexpect open "1,1,0,1,1,1,1,1,0" "the entrance ends with everything in place and the padlock gone"
+lexpect cards 5 "five level cards"
+lexpect clock 1 "the time is on screen, with or without a battery"
+lexpect sway true "the liquids sway"
+lexpect typed "ab:1,1,0,1,1,1,1,1,0" "typing during the entrance is kept and ends it at once"
+lexpect left "0,0,1,0,1,1,1,1,1" "unlock: the panel is gone and the padlock open"
+lexpect defocus 0 "... and the desktop is back in focus"
+check "lock.qml waits for the panel to leave" grep -q 'interval: Theme.dur(Theme.nothing ? 260 : 580) + 20;' "$SHELL_DIR/lock.qml"
+lexpect group "A2truefalse,B1falsetrue" "notifications: one group per app, new since the lock, critical"
+lexpect groupNone 0 "notifications: no list yet"
+lexpect line "Hi: there|Hi! there|x" "notifications: summary and body in one line"
+lexpect agoPt "|agora|há 3 min|há 1 h|há 2 d" "notifications: age in PT, nothing when it is unknown"
+lexpect agoEn "now|3 min ago|1 h ago" "notifications: age in EN"
+lexpect plain "a 1 < 2 &<i>/c" "notifications: the markup is removed, a plain < stays"
+lexpect iconOf "x|y|/c.png|d" "notifications: an icon the lock screen's process can load"
+lexpect icons "firefox|||||" "notifications: an icon name is only a name"
+lexpect paths "/a/b.png|/a/b c.png|||||" "local files: a path or a file:// address, nothing from the network"
+lexpect inside "true|false|false|false" "local files: inside a folder, not merely alike"
+lexpect fileUrl "file:///a/b%20c%231%3F.png" "local files: # and ? stay in the name"
+lexpect files "file://~good%20%231.png||||||file://~good%20%231.png" "local files: only a regular file in an expected folder (no pipe, no other folder, no link out of it, no line break), else the next one"
+lexpect notifs "Chat:the secret/1" "notifications: their text is shown by default"
+lexpect pills "Limpar:true" "notifications: Clear, and no Silent while it is off"
+lexpect hidden 0 "notifications: hiding them takes the texts away at once"
+lexpect forecast "00:00|15:00|12 AM|12 PM|3 PM" "weather: the forecast hours in 24 h and 12 h"
+lexpect times "00:05|09:05|12:05|13:05" "the time in 24 h"
+lexpect list true "notifications: the list for the lock screen is JSON"
+lexpect rate "0 B/s|999 B/s|1,5 KB/s|1.5 KB/s|20 KB/s|0 B/s" "network: rates in EN / PT"
+lexpect level "0.12|0.62|0.12" "network: the level stays inside the card"
+lexpect net "110/44" "network: only the physical links count"
+lexpect hours "15,18,21,00" "weather: the next forecasts, past ones skipped"
+lexpect units "1.5G|1,5G|01:05|1:02:05|00:00" "disk and track times"
+new_home
+run_harness lockpanel MONOLITH_SETTINGS_READONLY=1 MONOLITH_TEST_STILL=1
+lexpect open "1,1,0,1,1,1,1,1,0" "animations off: the panel is there at once"
+lexpect tilt true "animations off: the liquids are level"
+lexpect sway false "animations off: ... and still"
+lexpect left "0,0,1,0,1,1,1,1,1" "animations off: unlock ends in the same state"
+new_home
+printf '{ "lockNotifs": false, "clock24": false, "dnd": true, "language": "pt" }\n' >"$STATE/settings.json"
+run_harness lockpanel MONOLITH_SETTINGS_READONLY=1 PATH="$TMP/lockbin:$PATH"
+check "notifications hidden: loads without QML errors" no_qml_errors
+lexpect notifs "/0" "notifications hidden: no text on the lock screen"
+check "notifications hidden: their text is not even asked for" bash -c '! grep -q "notifs list" "$1" && grep -q "notifs count" "$1"' _ "$HOME_DIR/ipc.log"
+lexpect notifsText "Notificações|3 notificações" "notifications hidden: how many there are"
+lexpect pills "Silêncio:false" "notifications: Silent shows its state and cannot be pressed"
+check "notifications: nothing on the lock screen changes Silent" bash -c '! grep -rqE "\"dnd\"|Settings.dnd *= " "$1"' _ "$SHELL_DIR/lock"
+lexpect times "12:05 AM|9:05 AM|12:05 PM|1:05 PM" "the time in 12 h, with AM / PM"
+
 echo "== lock screen: settings are read-only in its process (MONOLITH_SETTINGS_READONLY=1)"
 new_home
 run_harness settings MONOLITH_SETTINGS_READONLY=1 MONOLITH_TEST_CHANGE=1
@@ -865,7 +941,8 @@ aexpect detectFailed false/true "a check that fails does not switch the micropho
 aexpect detectCut false/true "... nor one that was cut short"
 aexpect detectGone true/false "an engine that was removed does"
 aexpect lockMedia profile/true "Settings > Profile can hide the music on the lock screen (shown by default)"
-check "audit: the lock screen follows it" grep -q 'visible: Settings.lockMedia && ' "$SHELL_DIR/lock/LockDefault.qml"
+aexpect lockNotifs profile/true "Settings > Profile can hide the notifications on the lock screen (shown by default)"
+check "audit: the lock screen follows it" grep -q 'PanelMedia {.*visible: Settings.lockMedia;' "$SHELL_DIR/lock/LockPanel.qml"
 check "audit: hypridle never switches the computer off" bash -c '! grep -q poweroff "$1"' _ "$ROOT/configs/.config/hypr/hypridle.conf"
 
 echo "== a Wi-Fi password while the list changes (tests/qml/wifi.qml)"

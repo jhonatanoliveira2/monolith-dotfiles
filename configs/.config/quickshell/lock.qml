@@ -10,7 +10,8 @@ import "lock"
 // cannot lock. Being separate, a crash or a reload of the shell never unlocks the screen; if this process dies
 // while locked, Hyprland keeps the session locked and lock.sh starts hyprlock over it
 // (misc:allow_session_lock_restore). It reads the shell's preferences but never writes them
-// (MONOLITH_SETTINGS_READONLY=1), and asks the network for nothing.
+// (MONOLITH_SETTINGS_READONLY=1), and asks the network for nothing
+// (but for the connection check of the network card, on a click).
 //
 // The password goes to PAM (lock/LockAuth.qml) through the service named in MONOLITH_LOCK_PAM (lock.sh:
 // hyprlock's own /etc/pam.d/hyprlock when present, else "login"). When PAM accepts it, the surfaces fade out, the lock is
@@ -26,7 +27,8 @@ ShellRoot {
         config: Quickshell.env("MONOLITH_LOCK_PAM") || "login"
         onAccepted: unlockSoon.start()
     }
-    Timer { id: unlockSoon; interval: Theme.dur(260) + 20; onTriggered: lock.locked = false }
+    // how long the screen takes to leave (lock/LockPanel.qml, lock/LockNothing.qml), plus a frame
+    Timer { id: unlockSoon; interval: Theme.dur(Theme.nothing ? 260 : 580) + 20; onTriggered: lock.locked = false }
 
     WlSessionLock {
         id: lock
