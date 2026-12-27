@@ -84,6 +84,8 @@ Column {
             readonly property int first: new Date(year, month, 1).getDay()           // weekday of the 1st (0 = Sunday)
             readonly property int days: new Date(year, month + 1, 0).getDate()
             readonly property int prevDays: new Date(year, month, 0).getDate()
+            // a sixth week made only of next month's days is left out and the others share its height (Nothing: always six)
+            readonly property int weeks: Theme.nothing || first + days > 35 ? 6 : 5
             Item {
                 id: calHead
                 x: 12; y: 8; width: parent.width - 24; height: 26
@@ -99,9 +101,11 @@ Column {
                         model: [{ g: 0xf053, d: -1 }, { g: 0xf111, d: 0 }, { g: 0xf054, d: 1 }]
                         delegate: Rectangle {
                             required property var modelData
-                            width: 22; height: 22; radius: 11
+                            readonly property bool word: modelData.d === 0 && !Theme.nothing      // "Today" (Nothing: a dot)
+                            width: word ? navTxt.implicitWidth + 12 : 22; height: 22; radius: 11
                             color: navHov.hovered ? Theme.hover : "transparent"
-                            Txt { anchors.centerIn: parent; text: Theme.g(modelData.g); font.pixelSize: modelData.d === 0 ? 6 : 10; color: Theme.grayMid }
+                            Txt { id: navTxt; anchors.centerIn: parent; text: parent.word ? Labels.pick(["Hoje", "Today"]) : Theme.g(modelData.g)
+                                  font.pixelSize: modelData.d === 0 && !parent.word ? 6 : 10; color: Theme.grayMid }
                             HoverHandler { id: navHov }
                             TapHandler { onTapped: { if (modelData.d === 0) { cal.month = dash.now.getMonth(); cal.year = dash.now.getFullYear() } else cal.shift(modelData.d) } }
                         }
@@ -117,13 +121,13 @@ Column {
                     delegate: Txt { required property var modelData; width: 32; height: 20; horizontalAlignment: Text.AlignHCenter; text: modelData; color: Theme.grayMid; font.pixelSize: 10 }
                 }
                 Repeater {
-                    model: 42
+                    model: cal.weeks * 7
                     delegate: Item {
                         required property int index
                         readonly property int day: index - cal.first + 1
                         readonly property bool inMonth: day >= 1 && day <= cal.days
                         readonly property bool today: inMonth && day === dash.now.getDate() && cal.month === dash.now.getMonth() && cal.year === dash.now.getFullYear()
-                        width: 32; height: 22
+                        width: 32; height: Math.floor(132 / cal.weeks)
                         Rectangle {
                             anchors.centerIn: parent
                             width: 26; height: 21; radius: 10.5
@@ -194,7 +198,7 @@ Column {
             width: 96; height: dash.rowH
             Row {
                 anchors.centerIn: parent
-                spacing: 10
+                spacing: Theme.nothing ? 10 : 2
                 Repeater {
                     model: [
                         { k: "CPU", v: Math.max(0, Stats.cpu) },
@@ -203,8 +207,9 @@ Column {
                     ]
                     delegate: Column {
                         required property var modelData
+                        width: Theme.nothing ? implicitWidth : 26      // fits "100%", so the columns stay still
                         spacing: 6
-                        Txt { anchors.horizontalCenter: parent.horizontalCenter; text: Math.round(modelData.v); color: Theme.white; font.pixelSize: 10 }
+                        Txt { anchors.horizontalCenter: parent.horizontalCenter; text: Math.round(modelData.v) + (Theme.nothing ? "" : "%"); color: Theme.white; font.pixelSize: 10 }
                         DotMeter {
                             visible: Theme.nothing
                             anchors.horizontalCenter: parent.horizontalCenter
@@ -214,16 +219,14 @@ Column {
                         Rectangle {
                             visible: !Theme.nothing
                             anchors.horizontalCenter: parent.horizontalCenter
-                            width: 12; height: 140; radius: 6
+                            width: 6; height: 140; radius: 3
                             color: Theme.grayDark
+                            // flat on top: a low value reads as a level, not as the knob of a slider
                             Rectangle {
                                 anchors.bottom: parent.bottom
-                                width: parent.width; radius: 6
-                                height: Math.max(width, parent.height * modelData.v / 100)
-                                gradient: Gradient {
-                                    GradientStop { position: 0; color: modelData.v >= 85 ? Theme.white : Theme.accent }
-                                    GradientStop { position: 1; color: Qt.alpha(Theme.accent, 0.45) }
-                                }
+                                width: parent.width; radius: 3; topLeftRadius: 0; topRightRadius: 0
+                                height: Math.max(2, parent.height * modelData.v / 100)
+                                color: Theme.accent
                                 Behavior on height { NumberAnimation { duration: Theme.dur(500); easing.type: Easing.OutCubic } }
                             }
                         }

@@ -103,8 +103,15 @@ MenuWindow {
                 Txt {
                     visible: !input.text && !input.activeFocus
                     anchors.verticalCenter: parent.verticalCenter
-                    text: Labels.pick(["Executar comando…   Enter: aqui  ·  Shift+Enter: terminal", "Run a command…   Enter: here  ·  Shift+Enter: terminal"])
+                    text: Theme.nothing ? Labels.pick(["Executar comando…   Enter: aqui  ·  Shift+Enter: terminal", "Run a command…   Enter: here  ·  Shift+Enter: terminal"])
+                                        : Labels.pick(["Executar comando…", "Run a command…"])
                     color: Theme.grayMid; font.bold: false
+                }
+                Txt {
+                    visible: !Theme.nothing && !input.text && !input.activeFocus
+                    anchors { right: parent.right; verticalCenter: parent.verticalCenter }
+                    text: Labels.pick(["Enter aqui  ·  Shift+Enter terminal", "Enter here  ·  Shift+Enter terminal"])
+                    color: Theme.grayMid; font.pixelSize: Theme.small; font.bold: false
                 }
             }
             Row {

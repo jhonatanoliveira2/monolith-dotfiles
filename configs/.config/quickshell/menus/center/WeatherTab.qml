@@ -1,4 +1,5 @@
 import QtQuick
+import QtQuick.Shapes
 import "../../core"
 import "../../services"
 import "../../components"
@@ -23,6 +24,10 @@ Column {
     function mins(hm) { const p = String(hm).split(":"); return Number(p[0]) * 60 + Number(p[1]) }
     readonly property real dayProgress: Weather.sunrise && Weather.sunset
         ? Math.max(0, Math.min(1, (now.getHours() * 60 + now.getMinutes() - mins(Weather.sunrise)) / Math.max(1, mins(Weather.sunset) - mins(Weather.sunrise)))) : 0
+    readonly property bool sunUp: dayProgress > 0 && dayProgress < 1
+    // chance of rain: a number worth reading (Nothing: any chance), lit when rain is likely
+    function rainShown(p) { return p > 0 && (Theme.nothing || p >= 10) }
+    function rainColor(p) { return p >= 50 && !Theme.nothing ? Theme.white : Theme.grayMid }
     readonly property string uvText: { const u = Weather.uv; return Labels.pick(u < 3 ? ["Baixo", "Low"] : u < 6 ? ["Moderado", "Moderate"] : u < 8 ? ["Alto", "High"] : u < 11 ? ["Muito alto", "Very high"] : ["Extremo", "Extreme"]) }
     readonly property string windName: { const n = Settings.language === "en" ? ["N", "NE", "E", "SE", "S", "SW", "W", "NW"] : ["N", "NE", "L", "SE", "S", "SO", "O", "NO"]; return n[Math.round(Weather.windDir / 45) % 8] }
 
@@ -44,7 +49,7 @@ Column {
     // ── now ──
     Card {
         order: 0
-        width: parent.width; height: 150
+        width: parent.width; height: Theme.nothing ? 150 : 132
         topColor: Weather.isDay ? Qt.alpha(Theme.accent, 0.22) : Theme.tint(0.10)
         bottomColor: Theme.tint(0.02)
         Txt {
@@ -71,6 +76,7 @@ Column {
             Txt { visible: Weather.ok; text: Labels.pick(["Sensação ", "Feels like "]) + Weather.feels + "°   ·   " + Theme.g(0xf062) + " " + Weather.tmax + "°  " + Theme.g(0xf063) + " " + Weather.tmin + "°"; color: Theme.grayMid; font.bold: false }
         }
         Column {
+            visible: Theme.nothing
             anchors { right: parent.right; rightMargin: 16; top: parent.top; topMargin: 14 }
             spacing: 4
             Txt { anchors.right: parent.right; text: Theme.g(0xf041) + "  " + Weather.place; color: Theme.white }
@@ -80,7 +86,28 @@ Column {
                 color: Theme.grayMid; font.pixelSize: Theme.small; font.bold: false
             }
         }
+        // default theme: the place, then "Updated HH:mm" beside a round refresh button
+        Txt { id: where; visible: !Theme.nothing; anchors { right: parent.right; rightMargin: 16; top: parent.top; topMargin: 14 }
+              text: Theme.g(0xf041) + "  " + Weather.place; color: Theme.white }
+        Rectangle {
+            id: again
+            visible: !Theme.nothing
+            anchors { right: parent.right; rightMargin: 8; top: where.bottom; topMargin: 2 }
+            width: 28; height: 28; radius: 14
+            color: againMouse.pressed ? Theme.pressed : againMouse.containsMouse ? Theme.hover : "transparent"
+            Behavior on color { ColorAnimation { duration: Theme.dur(100) } }
+            Txt { anchors.centerIn: parent; text: Theme.glyph.refresh; font.pixelSize: 12
+                  color: Weather.loading ? Theme.grayDark : againMouse.containsMouse ? Theme.white : Theme.grayLight }
+            MouseArea { id: againMouse; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: Weather.refresh(true) }
+        }
+        Txt {
+            visible: !Theme.nothing && Weather.fetchedAt > 0
+            anchors { right: again.left; rightMargin: 4; verticalCenter: again.verticalCenter }
+            text: Labels.pick(["Atualizado ", "Updated "]) + Qt.formatTime(new Date(Weather.fetchedAt), "HH:mm")
+            color: Theme.grayMid; font.pixelSize: Theme.small; font.bold: false
+        }
         Btn {
+            visible: Theme.nothing
             anchors { right: parent.right; rightMargin: 12; bottom: parent.bottom; bottomMargin: 12 }
             compact: true; icon: Theme.glyph.refresh; active: Weather.loading
             onActivated: Weather.refresh(true)
@@ -90,9 +117,13 @@ Column {
     // ── next 24 hours ──
     Card {
         order: 1
-        width: parent.width; height: 118
-        readonly property int lo: Weather.hourly.length ? Math.min.apply(null, Weather.hourly.map(h => h.temp)) : 0
-        readonly property int hi: Weather.hourly.length ? Math.max.apply(null, Weather.hourly.map(h => h.temp)) : 1
+        width: parent.width; height: Theme.nothing ? 118 : 126
+        // "Now" is the measured temperature of the card above, not the forecast of the hour (Nothing: the forecast)
+        readonly property var temps: Weather.hourly.map((h, i) => i === 0 && !Theme.nothing ? Weather.temp : h.temp)
+        readonly property int lo: temps.length ? Math.min.apply(null, temps) : 0
+        readonly property int hi: temps.length ? Math.max.apply(null, temps) : 1
+        readonly property int cell: 56
+        function lineY(t) { return 67 + 20 * (1 - (t - lo) / Math.max(1, hi - lo)) }
         id: hours
         Flickable {
             id: hf
@@ -103,6 +134,18 @@ Column {
             clip: true
             // the wheel scrolls sideways
             WheelHandler { onWheel: e => hf.contentX = Math.max(0, Math.min(hf.contentWidth - hf.width, hf.contentX - e.angleDelta.y)) }
+            // the temperatures as one line through the middle of the hours; it scrolls with them
+            Shape {
+                visible: !Theme.nothing && hours.temps.length > 1
+                width: hrow.width; height: hf.height
+                z: 1
+                preferredRendererType: Shape.CurveRenderer
+                ShapePath {
+                    strokeColor: Qt.alpha(Theme.accent, 0.5); strokeWidth: 1.5; fillColor: "transparent"
+                    joinStyle: ShapePath.RoundJoin; capStyle: ShapePath.RoundCap
+                    PathPolyline { path: Theme.nothing ? [] : hours.temps.map((t, i) => Qt.point((i + 0.5) * hours.cell, hours.lineY(t))) }
+                }
+            }
             Row {
                 id: hrow
                 height: parent.height
@@ -111,18 +154,21 @@ Column {
                     delegate: Item {
                         required property var modelData
                         required property int index
-                        width: 56; height: hrow.height
+                        readonly property int temp: hours.temps[index] ?? modelData.temp
+                        width: hours.cell; height: hrow.height
                         Rectangle { anchors.fill: parent; radius: Theme.radius; visible: index === 0; color: Qt.alpha(Theme.accent, 0.12) }
                         Txt { anchors.horizontalCenter: parent.horizontalCenter; y: 4; text: index === 0 ? Labels.pick(["Agora", "Now"]) : modelData.hour + "h"; color: Theme.grayMid; font.pixelSize: 10 }
-                        Txt { anchors.horizontalCenter: parent.horizontalCenter; y: 20; text: Weather.glyphOf(modelData.code, modelData.day); color: Theme.white; font.pixelSize: 20 }
+                        Txt { anchors.horizontalCenter: parent.horizontalCenter; y: Theme.nothing ? 20 : 17; text: Weather.glyphOf(modelData.code, modelData.day); color: Theme.white; font.pixelSize: 20 }
                         // temperature as a dot on a small scale of the day's range
                         Rectangle {
                             anchors.horizontalCenter: parent.horizontalCenter
-                            y: 50 + 14 * (1 - (modelData.temp - hours.lo) / Math.max(1, hours.hi - hours.lo))
-                            width: 6; height: 6; radius: 3; color: Theme.accent
+                            y: Theme.nothing ? 50 + 14 * (1 - (parent.temp - hours.lo) / Math.max(1, hours.hi - hours.lo)) : hours.lineY(parent.temp) - height / 2
+                            width: Theme.nothing ? 6 : 5; height: width; radius: width / 2; color: Theme.accent
                         }
-                        Txt { anchors.horizontalCenter: parent.horizontalCenter; y: 70; text: modelData.temp + "°"; color: Theme.white; font.pixelSize: Theme.small }
-                        Txt { anchors.horizontalCenter: parent.horizontalCenter; y: 86; visible: modelData.prob > 0; text: Theme.g(0xf043) + modelData.prob + "%"; color: Theme.grayMid; font.pixelSize: 9; font.bold: false }
+                        Txt { anchors.horizontalCenter: parent.horizontalCenter; y: Theme.nothing ? 70 : 45; text: parent.temp + "°"; color: Theme.white; font.pixelSize: Theme.small }
+                        Txt { anchors.horizontalCenter: parent.horizontalCenter; y: Theme.nothing ? 86 : 95; visible: tab.rainShown(modelData.prob)
+                              text: (Theme.nothing ? Theme.g(0xf043) : "") + modelData.prob + "%"
+                              color: tab.rainColor(modelData.prob); font.pixelSize: Theme.nothing ? 9 : 10; font.bold: false }
                     }
                 }
             }
@@ -150,7 +196,7 @@ Column {
                         width: parent.width; height: (week.height - 42) / 7
                         Txt { width: 46; anchors.verticalCenter: parent.verticalCenter; text: tab.dayName(modelData.date, index); color: index === 0 ? Theme.white : Theme.foreground }
                         Txt { x: 48; width: 24; anchors.verticalCenter: parent.verticalCenter; text: Weather.glyphOf(modelData.code, true); color: Theme.white; font.pixelSize: 16 }
-                        Txt { x: 76; width: 40; anchors.verticalCenter: parent.verticalCenter; text: modelData.prob > 0 ? modelData.prob + "%" : ""; color: Theme.grayMid; font.pixelSize: 10; font.bold: false }
+                        Txt { x: 76; width: 40; anchors.verticalCenter: parent.verticalCenter; text: tab.rainShown(modelData.prob) ? modelData.prob + "%" : ""; color: tab.rainColor(modelData.prob); font.pixelSize: 10; font.bold: false }
                         Txt { x: 116; width: 30; anchors.verticalCenter: parent.verticalCenter; horizontalAlignment: Text.AlignRight; text: modelData.min + "°"; color: Theme.grayMid; font.pixelSize: Theme.small }
                         // the day's range on the week's scale
                         Rectangle {
@@ -212,7 +258,7 @@ Column {
             }
             Tile {
                 order: 5; width: tiles.tw
-                icon: Theme.g(0xf058e); title: Labels.pick(["Atmosfera", "Atmosphere"])
+                icon: Theme.g(0xf058e); title: Theme.nothing ? Labels.pick(["Atmosfera", "Atmosphere"]) : Labels.pick(["Umidade", "Humidity"])
                 value: Weather.humidity + "%"; detail: Weather.pressure + " hPa"
                 Rectangle {
                     width: 8; height: parent.height; radius: 4; color: Theme.grayDark
@@ -231,7 +277,11 @@ Column {
             Tile {
                 order: 7; width: tiles.tw
                 icon: Theme.g(0xf059c); title: Labels.pick(["Sol", "Sun"])
-                value: Theme.g(0xf062) + " " + Weather.sunrise; detail: Theme.g(0xf063) + " " + Weather.sunset
+                // the next event leads: the sunset by day, the sunrise by night (Nothing: always the sunrise)
+                readonly property bool setNext: tab.sunUp && !Theme.nothing
+                readonly property string rise: Theme.g(0xf062) + " " + Weather.sunrise
+                readonly property string set: Theme.g(0xf063) + " " + Weather.sunset
+                value: setNext ? set : rise; detail: setNext ? rise : set
                 // the day as an arc: the sun moves along it from sunrise to sunset
                 Item {
                     width: 56; height: 30; anchors.verticalCenter: parent.verticalCenter
@@ -239,7 +289,7 @@ Column {
                     Rectangle {
                         readonly property real a: Math.PI * (1 - tab.dayProgress)
                         x: 28 + 28 * Math.cos(a) - 4; y: 28 - 28 * Math.sin(a) - 4
-                        width: 8; height: 8; radius: 4; color: tab.dayProgress > 0 && tab.dayProgress < 1 ? Theme.accent : Theme.grayMid
+                        width: 8; height: 8; radius: 4; color: tab.sunUp ? Theme.accent : Theme.grayMid
                     }
                     clip: true
                 }
