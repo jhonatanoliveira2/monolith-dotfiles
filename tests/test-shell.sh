@@ -657,6 +657,58 @@ check "bar style (Nothing, vertical): loads without QML errors" no_qml_errors
 bexpect pad "vertical/3" "Nothing, vertical" "a vertical bar's pad as before"
 bexpect icon "17/4" "Nothing, vertical" "17 px icons on a vertical bar, as before"
 
+echo "== bar modules: what they say and how they are grouped (tests/qml/barmodules.qml)"
+if command -v gdbus >/dev/null 2>&1; then
+    bmexpect() { [[ $(result "$1") == "$2" ]] && ok "bar modules ($bm): $3" || ko "bar modules ($bm): $3 (got '$(result "$1")', want '$2')"; }
+    # Bar.qml is a layer-shell window (no offscreen backend), so its Zone component is taken out into a file of its own
+    bm_zone() {
+        { sed -n '/^import/p' "$SHELL_DIR/Bar.qml"
+          awk '/^    component Zone: /{ on = 1; sub(/component Zone: /, "") } on{ print } on && /^    }$/{ exit }' "$SHELL_DIR/Bar.qml"; } >"$1/../shell/Zone.qml"
+    }
+    bm_set='"language": "en", "showSysmon": false, "shellAnimations": false, "clockSeconds": true, "clockDate": "", "notifHistoryMax": 200, "nothingLookDone": true'
+    bm="default"
+    new_home; printf '{ %s }\n' "$bm_set" >"$STATE/settings.json"
+    RUN_PREP=bm_zone run_harness barmodules
+    check "bar modules ($bm): loads without QML errors" no_qml_errors
+    bmexpect theme "default/horizontal" "the theme and bar under test"
+    bmexpect sysmon "CPU,60,°,GPU,45,°,RAM,36,% white:" "the readings have names, none stands out while cool"
+    bmexpect warm "CPU,85,°" "from 80 degrees only the hot reading turns white"
+    bmexpect hot "CPU,92,° bold:CPU,92,° alert:true" "from 90 degrees it is bold as well, with the alert plate"
+    bmexpect nogpu "CPU,92,°,RAM,36,%" "a sleeping GPU takes no room"
+    bmexpect still "true" "one digit or two: the unit stays where it was"
+    bmexpect online " white:" "online is the icon alone"
+    bmexpect nointernet "No internet white:icon,No internet" "no internet: icon and text in white"
+    bmexpect offline "Disconnected white:icon,Disconnected" "disconnected: icon and text in white"
+    bmexpect clock "00:00|:00 / 0:00:00 XM / 00.00:00 / 00:00:00 00/00 / 00:00" "the seconds apart only when a preset ends in them"
+    bmexpect cover "true" "the cover's corners are masked"
+    bmexpect zone1 "sysmon:0 network:4 volume:0 bell:4" "4 px more between groups"
+    bmexpect zone2 "bell:0 volume:4 network:0 sysmon:4" "the first visible module gets none, in any order"
+    bmexpect zone3 "sysmon:0 volume:4" "a hidden module is not a neighbour"
+    bmexpect bell0 "" "no notifications: no count"
+    bmexpect bell3 "3 pill:true" "the count sits in a pill"
+    bmexpect quiet "" "do not disturb: the crossed bell alone"
+    bmexpect bell100 "99+" "the pill stops at 99+"
+    for bm in "Nothing" "default, vertical" "Nothing, vertical"; do
+        [[ $bm == Nothing* ]] && nothing_home || new_home
+        [[ $bm == *vertical ]] && pos=left || pos=top
+        printf '{ %s, "barPosition": "%s" }\n' "$bm_set" "$pos" >"$STATE/settings.json"
+        RUN_PREP=bm_zone run_harness barmodules
+        check "bar modules ($bm): loads without QML errors" no_qml_errors
+        bmexpect cover "false" "the cover as it was"
+        bmexpect zone1 "sysmon:0 network:0 volume:0 bell:0" "no room between groups"
+        bmexpect bell3 "3 pill:false" "the plain count"
+        bmexpect bell100 "100" "the count is not cut"
+        bmexpect quiet "3" "do not disturb keeps the count"
+        [[ $bm == Nothing ]] || continue
+        bmexpect sysmon "60°,45°,36% white:" "icons and values, no names"
+        bmexpect online "Connected white:" "online is written"
+        bmexpect offline "Disconnected white:" "disconnected in the usual tone"
+        bmexpect clock "00:00:00 / 0:00:00 XM / 00.00:00 / 00:00:00 00/00 / 00:00" "the clock is one text"
+    done
+else
+    echo "  skip  gdbus not installed"
+fi
+
 echo "== stats menu: one block per metric, the chart scaled to its peak and aligned right"
 new_home
 STUB_MENU=1 run_harness stats

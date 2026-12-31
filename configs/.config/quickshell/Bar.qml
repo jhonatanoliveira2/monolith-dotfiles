@@ -153,10 +153,26 @@ PanelWindow {
         property int gap: 6                   // Settings > Bar > spacing (a vertical bar uses 2/3 of it)
         rowSpacing: Math.round(gap * 2 / 3)
         columnSpacing: gap
+        // default theme, horizontal bar: extra room before a module whose group differs from the one of the visible
+        // module before it, on top of the user's spacing. Modules outside the groups never get it.
+        readonly property var groups: ({ sysmon: 1, network: 2, bluetooth: 2, battery: 2, brightness: 2, volume: 2, bell: 3 })
+        property int built: 0                 // itemAt() is not reactive: counts the changes to the modules
+        function lead(i) {
+            if (zone.built < 0 || Theme.nothing || zone.win.vertical) return 0
+            const ids = BarLayout.zones[zone.name]
+            for (let j = i - 1; j >= 0; j--) {
+                const it = modules.itemAt(j)
+                if (it && it.visible && it.implicitWidth > 0) return zone.groups[ids[j]] === zone.groups[ids[i]] ? 0 : 4
+            }
+            return 0
+        }
         // recording indicator: first in the end zone, only while a recording runs (not one of the movable modules)
         RecButton { Layout.alignment: Qt.AlignCenter; visible: zone.name === "end" && Capture.recording }
         Repeater {
+            id: modules
             model: BarLayout.zones[zone.name]
+            onItemAdded: zone.built++
+            onItemRemoved: zone.built++
             delegate: DelegateChooser {
                 role: "modelData"
                 DelegateChoice {
@@ -174,13 +190,13 @@ PanelWindow {
                 DelegateChoice { roleValue: "title"; WindowTitle { Layout.alignment: Qt.AlignCenter; screenName: zone.win.screenName } }
                 DelegateChoice { roleValue: "clock"; Clock { Layout.alignment: Qt.AlignCenter; screenName: zone.win.screenName } }
                 DelegateChoice { roleValue: "tray"; Tray { Layout.alignment: Qt.AlignCenter; window: zone.win } }
-                DelegateChoice { roleValue: "sysmon"; SysMon { Layout.alignment: Qt.AlignCenter; screenName: zone.win.screenName } }
-                DelegateChoice { roleValue: "network"; NetworkButton { Layout.alignment: Qt.AlignCenter; screenName: zone.win.screenName } }
-                DelegateChoice { roleValue: "bluetooth"; BluetoothButton { Layout.alignment: Qt.AlignCenter; screenName: zone.win.screenName } }
-                DelegateChoice { roleValue: "battery"; BatteryButton { Layout.alignment: Qt.AlignCenter; screenName: zone.win.screenName } }
-                DelegateChoice { roleValue: "brightness"; BrightnessButton { Layout.alignment: Qt.AlignCenter; screenName: zone.win.screenName } }
-                DelegateChoice { roleValue: "volume"; VolumeButton { Layout.alignment: Qt.AlignCenter; screenName: zone.win.screenName } }
-                DelegateChoice { roleValue: "bell"; BellButton { Layout.alignment: Qt.AlignCenter; screenName: zone.win.screenName } }
+                DelegateChoice { roleValue: "sysmon"; SysMon { Layout.alignment: Qt.AlignCenter; Layout.leftMargin: zone.lead(index); screenName: zone.win.screenName } }
+                DelegateChoice { roleValue: "network"; NetworkButton { Layout.alignment: Qt.AlignCenter; Layout.leftMargin: zone.lead(index); screenName: zone.win.screenName } }
+                DelegateChoice { roleValue: "bluetooth"; BluetoothButton { Layout.alignment: Qt.AlignCenter; Layout.leftMargin: zone.lead(index); screenName: zone.win.screenName } }
+                DelegateChoice { roleValue: "battery"; BatteryButton { Layout.alignment: Qt.AlignCenter; Layout.leftMargin: zone.lead(index); screenName: zone.win.screenName } }
+                DelegateChoice { roleValue: "brightness"; BrightnessButton { Layout.alignment: Qt.AlignCenter; Layout.leftMargin: zone.lead(index); screenName: zone.win.screenName } }
+                DelegateChoice { roleValue: "volume"; VolumeButton { Layout.alignment: Qt.AlignCenter; Layout.leftMargin: zone.lead(index); screenName: zone.win.screenName } }
+                DelegateChoice { roleValue: "bell"; BellButton { Layout.alignment: Qt.AlignCenter; Layout.leftMargin: zone.lead(index); screenName: zone.win.screenName } }
             }
         }
     }

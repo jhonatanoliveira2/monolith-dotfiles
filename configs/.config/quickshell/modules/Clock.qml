@@ -10,11 +10,17 @@ MenuButton {
     // side bar: the clock opens the whole center menu at the top centre (the calendar is in its Dashboard)
     menu: root.vertical && Settings.centerMenu ? "center" : "calendar"
     SystemClock { id: clock; precision: /s/.test(Settings.clockPattern.replace(/'[^']*'/g, "")) ? SystemClock.Seconds : SystemClock.Minutes }
+    // default theme, horizontal bar: a preset that ends in seconds draws ":ss" apart, dimmer. Custom formats, AM/PM
+    // and a date after the time stay one text. The font is monospaced, so the width holds as the seconds change.
+    readonly property bool split: !Theme.nothing && !root.vertical && Settings.clockCustom.trim() === "" && /:ss$/.test(Settings.clockPattern)
+    spacing: root.split ? 0 : Theme.barIconGap
     // default theme: the one element that leads (a step larger, full white, Bold over the SemiBold modules)
-    BarTxt { visible: !root.vertical; text: Qt.formatDateTime(clock.date, Settings.clockPattern)
+    BarTxt { visible: !root.vertical; text: Qt.formatDateTime(clock.date, root.split ? Settings.clockPattern.slice(0, -3) : Settings.clockPattern)
              color: Theme.nothing ? BarTheme.grayLight : BarTheme.white
              font.family: Theme.fontDot; font.pixelSize: Theme.nothing && Nothing.hasDot ? 17 : Theme.barClockSize
              font.weight: Theme.nothing && Nothing.hasDot ? Font.Black : Font.Bold }
+    BarTxt { visible: root.split; text: Qt.formatDateTime(clock.date, ":ss"); color: BarTheme.grayMid
+             font.pixelSize: Theme.barClockSize; font.weight: Font.Bold }
     // side bar: hours over minutes; Nothing theme: in Doto, minutes dimmer (as NIHIL Shell's bar clock)
     readonly property bool dots: root.vertical && Theme.nothing && Nothing.hasDot
     BarTxt { visible: root.vertical; text: Qt.formatDateTime(clock.date, Settings.clock24 ? "HH" : "hh"); color: BarTheme.white

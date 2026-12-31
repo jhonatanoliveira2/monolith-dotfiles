@@ -1,4 +1,5 @@
 import QtQuick
+import QtQuick.Effects
 import "../core"
 import "../services"
 import "../components"
@@ -17,6 +18,15 @@ Item {
     implicitHeight: vertical ? lead.implicitHeight : Theme.barSize
 
     readonly property bool menuOpen: lead.active
+    readonly property bool refined: !Theme.nothing && !root.vertical
+    // default theme, horizontal bar: the shape that rounds the cover (see CoverArt below)
+    Item {
+        id: coverMask
+        width: 20; height: 20
+        visible: false
+        layer.enabled: root.refined
+        Rectangle { anchors.fill: parent; radius: 4 }
+    }
     // stays open briefly after the pointer leaves, so moving between title and controls never flickers
     property bool expanded: false
     HoverHandler {
@@ -54,6 +64,15 @@ Item {
             source: Media.art
             opacity: Media.playing ? 1 : 0.6
             Behavior on opacity { NumberAnimation { duration: Theme.dur(200) } }
+            // the whole cover is masked, both of its layers, so the crossfade between covers stays
+            layer.enabled: root.refined
+            layer.smooth: true
+            layer.effect: MultiEffect {
+                maskEnabled: true
+                maskSource: coverMask
+                maskThresholdMin: 0.5
+                maskSpreadAtMin: 1.0
+            }
         }
 
         Item {
