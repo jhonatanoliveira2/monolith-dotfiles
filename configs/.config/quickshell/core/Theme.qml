@@ -61,7 +61,7 @@ Singleton {
     // bar modules (components/BarItem.qml, BarTxt.qml, BarValue.qml). The default theme: a capsule plate with room
     // around its content (radius = half its height, 4 px off the bar's edges), icons a step above the 13 px text,
     // SemiBold values, a larger clock. The Nothing theme keeps the values it always had.
-    readonly property int barPad: nothing ? 3 : Settings.barVertical ? 4 : 7        // plate: inner side margin
+    readonly property int barPad: nothing ? 3 : Settings.barVertical ? 4 : 5        // plate: inner side margin
     readonly property int barPlateInset: nothing ? 5 : 4                            // plate: off the bar's edges
     readonly property int barIconGap: nothing ? 4 : 5                               // icon -> its value
     readonly property int barTextWeight: nothing ? Font.Bold : Font.DemiBold

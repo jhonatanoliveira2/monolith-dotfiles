@@ -20,7 +20,7 @@ is exactly the standard MONOLITH one.
 | Type | Space Mono for the interface, Space Grotesk for headings, Doto for the clocks |
 | Bar and menus | a black frame around the screen, with the bar on the left the first time (Settings > Bar changes it); sliders, gauges and progress bars become LEDs |
 | Launcher, clipboard, capture | pill fields, a lit LED for the selection, upper-case labels |
-| Lock screen | a dashboard over the blurred, grey wallpaper, with a Doto clock and a password field of LEDs |
+| Lock screen | a dashboard over the current wallpaper, lightly blurred, with a Doto clock and a password field of LEDs; a padlock of LEDs shuts when it locks and opens when it unlocks |
 | Boot and login | the boot progress and the password as rows of LEDs |
 | Cursor and icons | **MONOLITH Dots** and **MONOLITH Dots Icons**, for Hyprland and GTK apps |
 | Terminal | Ghostty at 80 % opacity, fastfetch and cava drawn with LEDs |

@@ -18,7 +18,7 @@ Item {
         id: disc
         anchors.horizontalCenter: parent.horizontalCenter
         width: 40; height: 40; radius: 20
-        color: b.armed ? Theme.selected : ma.containsMouse ? Theme.hover : "transparent"
+        color: b.armed ? Theme.selected : ma.containsMouse ? Theme.hover : Theme.nothing ? Palettes.alpha("#0d0d0d", 0.8) : "transparent"
         border.width: 1
         border.color: b.armed ? Theme.white : ma.containsMouse ? Theme.grayMid : (Theme.nothing ? Palettes.alpha("#ffffff", 0.10) : Theme.line)
         Behavior on border.color { ColorAnimation { duration: Theme.dur(120) } }
@@ -33,7 +33,7 @@ Item {
     Caption {
         anchors { horizontalCenter: parent.horizontalCenter; top: disc.bottom; topMargin: 8 }
         text: b.armed ? (b.en ? "Again" : "De novo") : b.label
-        color: b.armed ? Theme.white : Theme.grayMid
+        color: b.armed ? Theme.white : Theme.nothing ? Theme.grayLight : Theme.grayMid        // Nothing: drawn on the wallpaper
         font.pixelSize: 9
         font.letterSpacing: Theme.nothing ? 1.4 : 0.2
     }

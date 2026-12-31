@@ -12,7 +12,7 @@
 # $XDG_RUNTIME_DIR/monolith-lock, a folder only the user can read) for the default theme's blurred background;
 # the captures are deleted when the lock ends. With the Nothing theme nothing on the screen is captured (privacy):
 # its lock shows the wallpaper each monitor displays (awww / swww query, the dot-matrix copy when the theme draws
-# one), blurred, under its dot grid; the path is noted in $RUN/<monitor>.wall, deleted with the lock as well.
+# one), lightly blurred; the path is noted in $RUN/<monitor>.wall, deleted with the lock as well.
 set -u
 RUN="${XDG_RUNTIME_DIR:-/tmp}/monolith-lock"
 # a run folder that cannot be made or is not ours (another user made /tmp/monolith-lock): lock anyway, with

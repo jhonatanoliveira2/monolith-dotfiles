@@ -119,8 +119,8 @@ clica em *Verificar* no cartão de rede.
 
 - **Suspender e hibernar** bloqueiam primeiro (`hypr/scripts/sleep.sh`). Se o bloqueio não aparece, o computador continua
   ligado e uma notificação avisa; só a ação de bateria crítica suspende mesmo assim.
-- **Fundo**: o tema padrão desfoca uma captura feita logo antes de bloquear, apagada ao desbloquear. O tema Nothing usa o
-  wallpaper e não captura nada.
+- **Fundo**: o tema padrão desfoca uma captura feita logo antes de bloquear, apagada ao desbloquear. O tema Nothing mostra o
+  wallpaper atual com um desfoque leve e não captura nada.
 - **O que ela mostra**: no tema padrão, um painel de vidro no monitor principal com clima, CPU, RAM, temperatura, disco e
   rede, a senha, as notificações e a música tocando; os outros monitores mostram a hora e a data. Configurações > Perfil
   esconde a foto e o nome, a música ou as notificações; Configurações > Sistema escolhe entre a tela de bloqueio do MONOLITH e o

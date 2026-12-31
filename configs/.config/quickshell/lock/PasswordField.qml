@@ -44,7 +44,7 @@ Item {
         id: box
         width: parent.width; height: 52
         radius: height / 2
-        color: Palettes.alpha("#000000", 0.55)
+        color: Palettes.alpha("#000000", 0.7)
         border.width: 1
         border.color: f.auth.fail ? f.failColor : input.activeFocus && input.text !== "" ? Palettes.alpha("#ffffff", 0.45) : Palettes.alpha("#ffffff", 0.22)
         Behavior on border.color { ColorAnimation { duration: Theme.dur(140) } }

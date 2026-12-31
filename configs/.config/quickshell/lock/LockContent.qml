@@ -4,6 +4,7 @@ import Quickshell
 import Quickshell.Io
 import "../core"
 import "../components"
+import "panel.js" as P
 
 // Content of one lock surface (lock/LockSurface.qml), also loaded alone by the tests. What both themes share lives
 // here: the see-through background, the time, the notification count, the password check (`auth`) and the stage
@@ -14,8 +15,9 @@ import "../components"
 //   lock/LockDefault.qml - the default theme, other monitors: the time and the date
 //   lock/LockNothing.qml - the Nothing theme: the dot-matrix dashboard (Doto clock, cards, LED password)
 // The background is always the screen behind the lock, never a flat fill: the default theme blurs the screenshot
-// lock.sh took of this monitor; the Nothing theme blurs the wallpaper this monitor shows (lock.sh notes its path
-// in <monitor>.wall and captures nothing, for privacy), darker, under its dot grid.
+// lock.sh took of this monitor; the Nothing theme shows the wallpaper of this monitor (lock.sh notes its path in
+// <monitor>.wall and captures nothing, for privacy), lightly blurred. Without one (a plain colour) it is black, with
+// the theme's dot grid.
 Rectangle {
     id: surf
     required property QtObject auth
@@ -50,36 +52,53 @@ Rectangle {
         id: bgImg
         anchors.fill: parent
         visible: false
-        source: surf.nothing ? (surf.wall ? "file://" + surf.wall : "") : (surf.shot ? "file://" + surf.shot : "")
+        source: surf.nothing ? (surf.wall ? P.fileUrl(surf.wall) : "") : (surf.shot ? "file://" + surf.shot : "")
         fillMode: Image.PreserveAspectCrop
         asynchronous: false
         cache: false
     }
-    // 0 = the screen as it was, 1 = out of focus. Default: it goes out of focus as the lock appears and comes back
-    // into focus on unlock, so the desktop returns where it was; Nothing: the wallpaper stays soft and dark
-    property real defocus: nothing ? 1 : 0
-    Component.onCompleted: if (!nothing) blurIn.start()
+    readonly property bool hasWall: nothing && bgImg.status === Image.Ready
+    // drawn as LEDs, a wallpaper is a third as bright: the blur melts its dots into a picture, which needs no darkening
+    readonly property bool dotted: Nothing.wallpaperStyle === "dotmatrix"
+    readonly property real shade: dotted ? 0.1 : primary ? 0.66 : 0.5            // behind the clock and the password
+    readonly property real shadeCards: dotted ? 0 : primary ? 0.42 : 0.5
+    // 0 = the screen as it was, 1 = out of focus: it goes out of focus as the lock appears and comes back into focus
+    // on unlock, so the desktop (Nothing: its wallpaper) returns where it was
+    property real defocus: 0
+    Component.onCompleted: blurIn.start()
     NumberAnimation { id: blurIn; target: surf; property: "defocus"; to: 1; duration: Theme.dur(460); easing.type: Easing.BezierSpline; easing.bezierCurve: Theme.easeOut }
     SequentialAnimation {
         id: blurOut
-        PauseAnimation { duration: Theme.dur(280) }      // the panel closes first (580 ms in all, as in lock.qml)
+        PauseAnimation { duration: Theme.dur(280) }      // the content leaves first (580 ms in all, as in lock.qml)
         NumberAnimation { target: surf; property: "defocus"; to: 0; duration: Theme.dur(300); easing.type: Easing.BezierSpline; easing.bezierCurve: Theme.easeOut }
     }
-    Connections { target: surf.auth; function onLeavingChanged() { if (surf.auth.leaving && !surf.nothing) { blurIn.stop(); blurOut.start() } } }
+    Connections { target: surf.auth; function onLeavingChanged() { if (surf.auth.leaving) { blurIn.stop(); blurOut.start() } } }
     MultiEffect {
         visible: bgImg.status === Image.Ready
         anchors.fill: parent
         source: bgImg
-        autoPaddingEnabled: surf.nothing        // (the default theme's screen keeps its edges: no dark band around it)
-        blurEnabled: true; blurMax: 64; blur: surf.defocus
-        brightness: surf.nothing ? -0.5 : 0
-        saturation: surf.nothing ? -1 : -0.15 * surf.defocus
+        autoPaddingEnabled: false        // (the picture keeps its edges: no dark band around it)
+        blurEnabled: true; blurMax: !surf.nothing ? 64 : surf.dotted ? 36 : 20; blur: surf.defocus      // Nothing: a light one
+        saturation: surf.nothing ? 0 : -0.15 * surf.defocus
     }
     Rectangle { visible: !surf.nothing; anchors.fill: parent; color: "#000000"; opacity: 0.22 * surf.defocus }
-    // Nothing: the dot grid, and the halftone corner of the reference on its main monitor
-    DotGrid { visible: surf.nothing; anchors.fill: parent; pitch: 32; dot: 2.2; color: Theme.white; strength: 0.16 }
+    // Nothing: darker behind the clock and the password, which are drawn on the wallpaper itself; the cards have their
+    // own plate, so that side lets more of it through
+    Rectangle {
+        visible: surf.hasWall
+        anchors.fill: parent
+        opacity: surf.defocus
+        gradient: Gradient {
+            orientation: Gradient.Horizontal
+            GradientStop { position: 0; color: Qt.alpha("#000000", surf.shade) }
+            GradientStop { position: 0.6; color: Qt.alpha("#000000", surf.shadeCards) }
+            GradientStop { position: 1; color: Qt.alpha("#000000", surf.shadeCards) }
+        }
+    }
+    // Nothing without a wallpaper: the dot grid, and the halftone corner of the reference on its main monitor
+    DotGrid { visible: surf.nothing && !surf.hasWall; anchors.fill: parent; pitch: 32; dot: 2.2; color: Theme.white; strength: 0.16 }
     Halftone {
-        visible: surf.nothing && surf.primary
+        visible: surf.nothing && surf.primary && !surf.hasWall
         anchors { right: parent.right; bottom: parent.bottom }
         width: Math.round(parent.width * 0.42); height: Math.round(parent.height * 0.62)
         strength: 0.2

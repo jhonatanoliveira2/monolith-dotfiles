@@ -41,7 +41,7 @@ run_harness() {
         rm "$h/shell/components"; mkdir "$h/shell/components"
         local f
         for f in "$SHELL_DIR"/components/*; do [[ ${f##*/} == MenuWindow.qml ]] || ln -s "$f" "$h/shell/components/"; done
-        printf 'import QtQuick\nItem { id: w; property string menu; property var bar; property string screenName; property bool ready: true; readonly property int pad: 8; function scrollTop() {} property int panelWidth: 340; property int maxHeight: 640; property bool hoverScroll; default property Component contentComponent; readonly property Item content: body.item; Loader { id: body; width: w.panelWidth - 16; sourceComponent: w.contentComponent } }\n' >"$h/shell/components/MenuWindow.qml"
+        printf 'import QtQuick\nItem { id: w; property string menu; property var bar; property string screenName; property bool ready: true; readonly property int pad: 8; function scrollTop() {} property int panelWidth: 340; property int maxHeight: 640; property bool hoverScroll; property bool hoverKeep; property bool topCenter; default property Component contentComponent; readonly property Item content: body.item; Loader { id: body; width: w.panelWidth - 16; sourceComponent: w.contentComponent } }\n' >"$h/shell/components/MenuWindow.qml"
     fi
     LOG="$h/log"
     env -i PATH="$PATH" HOME="${HOME_DIR:-$h/home}" XDG_RUNTIME_DIR="$h/run" LANG=C.UTF-8 QT_QPA_PLATFORM=offscreen \
@@ -319,7 +319,7 @@ lexpect sway true "the liquids sway"
 lexpect typed "ab:1,1,0,1,1,1,1,1,0" "typing during the entrance is kept and ends it at once"
 lexpect left "0,0,1,0,1,1,1,1,1" "unlock: the panel is gone and the padlock open"
 lexpect defocus 0 "... and the desktop is back in focus"
-check "lock.qml waits for the panel to leave" grep -q 'interval: Theme.dur(Theme.nothing ? 260 : 580) + 20;' "$SHELL_DIR/lock.qml"
+check "lock.qml waits for the panel to leave" grep -q 'interval: Theme.dur(580) + 20;' "$SHELL_DIR/lock.qml"
 lexpect group "A2truefalse,B1falsetrue" "notifications: one group per app, new since the lock, critical"
 lexpect groupNone 0 "notifications: no list yet"
 lexpect line "Hi: there|Hi! there|x" "notifications: summary and body in one line"
@@ -359,6 +359,54 @@ lexpect notifsText "Notificações|3 notificações" "notifications hidden: how 
 lexpect pills "Silêncio:false" "notifications: Silent shows its state and cannot be pressed"
 check "notifications: nothing on the lock screen changes Silent" bash -c '! grep -rqE "\"dnd\"|Settings.dnd *= " "$1"' _ "$SHELL_DIR/lock"
 lexpect times "12:05 AM|9:05 AM|12:05 PM|1:05 PM" "the time in 12 h, with AM / PM"
+
+echo "== lock screen: the Nothing theme, over the wallpaper (lock/LockNothing.qml)"
+nothing_home() { # nothing_home [settings json]
+    new_home
+    mkdir -p "$HOME_DIR/.config/monolith"
+    printf '{ "defaults": { "enabled": true, "monochrome": true }, "palette": {} }\n' >"$HOME_DIR/.config/monolith/nothing.json"
+    printf '%s\n' "${1:-{\}}" >"$STATE/settings.json"
+}
+nothing_wall() { # a 2 x 2 picture (a # in its name), and the note lock.sh leaves with its path
+    printf 'P3\n2 2\n255\n90 90 90  200 200 200  30 30 30  120 120 120\n' >"$HOME_DIR/wall #1.ppm"
+    printf '%s' "$HOME_DIR/wall #1.ppm" >"$HOME_DIR/a.wall"
+}
+nothing_home '{ "nothingLookDone": true }'; nothing_wall
+run_harness locknothing MONOLITH_SETTINGS_READONLY=1 PATH="$TMP/lockbin:$PATH"
+check "Nothing lock: loads without QML errors" no_qml_errors
+lexpect theme true "Nothing lock: the theme is on"
+lexpect fields "1,0" "Nothing lock: the only password field is on the main monitor"
+lexpect wall "true,false" "Nothing lock: the wallpaper noted by lock.sh is the background"
+lexpect dots "false,true" "Nothing lock: the dot grid only where there is no wallpaper to show"
+lexpect open "1,1,0,1,1,0" "Nothing lock: the entrance ends with everything lit and the padlock gone"
+lexpect leds 75 "Nothing lock: the padlock is drawn shut, LED by LED"
+lexpect defocusIn 1 "Nothing lock: ... over the softened wallpaper"
+lexpect typed "ab:1,1,0,1,1,0" "Nothing lock: typing during the entrance is kept and ends it at once"
+lexpect left "0,0,1,0,1,1" "Nothing lock: unlock closes it all and opens the padlock"
+lexpect defocusOut 0 "Nothing lock: ... and the wallpaper is back in focus"
+nothing_home '{ "nothingLookDone": true }'; nothing_wall
+run_harness locknothing MONOLITH_SETTINGS_READONLY=1 MONOLITH_TEST_STILL=1 PATH="$TMP/lockbin:$PATH"
+lexpect open "1,1,0,1,1,0" "Nothing lock, animations off: everything is there at once"
+lexpect left "0,0,1,0,1,1" "Nothing lock, animations off: unlock ends in the same state"
+
+echo "== center menu: the Nothing theme says what the default one says"
+for th in default nothing; do
+    if [[ $th == nothing ]]; then nothing_home '{ "nothingLookDone": true, "language": "en" }'
+    else new_home; printf '{ "language": "en" }\n' >"$STATE/settings.json"; fi
+    STUB_MENU=1 run_harness centernothing
+    check "center menu ($th): loads without QML errors" no_qml_errors
+    lexpect theme "$th" "center menu ($th): the theme under test"
+    lexpect command "Enter here  ·  Shift+Enter terminal" "center menu ($th): the shortcuts apart from the prompt"
+    lexpect today 1 "center menu ($th): Today, in words"
+    lexpect percent 3 "center menu ($th): the three meters show their unit"
+    lexpect weeks5 5 "center menu ($th): no week made only of next month's days"
+    lexpect weeks6 6 "center menu ($th): six weeks when the month needs them"
+    lexpect busy 1 "center menu ($th): an app at 0.0% is left out"
+    lexpect free 1 "center menu ($th): the free memory in the title"
+    lexpect peak 1 "center menu ($th): the network peak is named"
+    lexpect rain "false,false,true,true" "center menu ($th): a chance of rain below 10% is not shown"
+    lexpect humidity 1 "center menu ($th): the tile is called Humidity"
+done
 
 echo "== lock screen: settings are read-only in its process (MONOLITH_SETTINGS_READONLY=1)"
 new_home
@@ -574,13 +622,13 @@ run_harness barstyle
 check "bar style (default): loads without QML errors" no_qml_errors
 bexpect() { [[ $(result "$1") == "$2" ]] && ok "bar style ($3): $4" || ko "bar style ($3): $4 (got '$(result "$1")', want '$2')"; }
 bexpect theme "default" default "the default theme is on"
-bexpect plate "7/7/12/24" default "a capsule plate (radius = half its 24 px height) with 7 px on each side"
+bexpect plate "5/5/12/24" default "a capsule plate (radius = half its 24 px height) with 5 px on each side"
 bexpect icon "15/5" default "module icons a step above the 13 px text, 5 px from their value"
 bexpect weight "600" default "module text in SemiBold"
 bexpect clock "14" default "the clock one step larger than the modules"
 bexpect value "42|%" default "a value and its unit are drawn apart (the unit one tone dimmer)"
 bexpect bare "7" default "a value without a unit is one text"
-bexpect pad "horizontal/7" default "a horizontal bar's padding"
+bexpect pad "horizontal/5" default "a horizontal bar's padding"
 new_home
 printf '{ "barPosition": "left" }\n' >"$STATE/settings.json"
 run_harness barstyle

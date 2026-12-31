@@ -27,8 +27,8 @@ ShellRoot {
         config: Quickshell.env("MONOLITH_LOCK_PAM") || "login"
         onAccepted: unlockSoon.start()
     }
-    // how long the screen takes to leave (lock/LockPanel.qml, lock/LockNothing.qml), plus a frame
-    Timer { id: unlockSoon; interval: Theme.dur(Theme.nothing ? 260 : 580) + 20; onTriggered: lock.locked = false }
+    // how long the screen takes to leave (lock/LockPanel.qml, lock/LockNothing.qml: the same in both themes), plus a frame
+    Timer { id: unlockSoon; interval: Theme.dur(580) + 20; onTriggered: lock.locked = false }
 
     WlSessionLock {
         id: lock

@@ -1,4 +1,5 @@
 import QtQuick
+import QtQuick.Effects
 import Quickshell
 import "../core"
 import "../services"
@@ -12,8 +13,13 @@ import "../dash/dash.js" as Dash
 //            the LED password pill;
 //   right  - weather, today, CPU/GPU gauge, now playing (hidden when nothing plays), system;
 //   bottom right - suspend, reboot, power off (the last two ask for a second click).
-// The other monitors show the clock and the date. Motion follows the theme's other surfaces: blocks switch on
-// one after another in hard steps, like LEDs, and switch off together, faster, on unlock. Nothing loops.
+// The other monitors show the clock and the date.
+// Motion, the default theme's told with LEDs. Locking: the wallpaper goes out of focus, a padlock lights up on a small
+// LED matrix in the middle and snaps shut, a ring of dots runs out from it, and the blocks switch on behind the ring
+// in hard steps, the clock first. Everything takes clicks and keys from the first frame, and the first key pressed
+// ends the entrance at once. Unlocking runs it backwards, shorter: the blocks switch off together, the ring closes,
+// the padlock opens and the wallpaper is back in focus (580 ms, as in lock.qml). Nothing loops.
+// Settings > animations off: every duration is 0.
 Item {
     id: skin
     required property Item frame
@@ -23,14 +29,85 @@ Item {
     readonly property bool en: frame.en
     function focusInput() { pass.focusInput() }
 
-    // reveal: 0 -> 1 on lock (blocks light up in order), back to 0 on unlock
-    property real t: 0
+    property real token: 0      // the LED matrix is on screen, and its padlock lit
+    property real shut: 0       // the padlock: 0 open, 1 shut
+    property real key: 1        // the padlock is there (0: the dashboard took its place)
+    property real wave: 0       // the ring of dots: 0 in the middle, 1 past the corners
+    property real t: 0          // the blocks, switched on in order
+    property real out: 0        // ... and off, together
+    readonly property var auth: frame.auth
     Component.onCompleted: rise.start()
-    NumberAnimation { id: rise; target: skin; property: "t"; to: 1; duration: Theme.dur(520) }
-    NumberAnimation { id: fall; target: skin; property: "t"; to: 0; duration: Theme.dur(200) }
-    Connections { target: skin.frame.auth; function onLeavingChanged() { if (skin.frame.auth.leaving) { rise.stop(); fall.start() } } }
-    // block i of n: off, then three brightness steps
-    function lit(i, n) { return Math.max(0, Math.min(1, Math.ceil((t * (n + 2) - i) * 3) / 3)) }
+    component Beat: SequentialAnimation {
+        id: beat
+        property string what: ""
+        property int wait: 0
+        property int span: 200
+        property real to: 1
+        property var curve: [0.33, 1, 0.68, 1, 1, 1]
+        PauseAnimation { duration: Theme.dur(beat.wait) }
+        NumberAnimation { target: skin; property: beat.what; to: beat.to; duration: Theme.dur(beat.span); easing.type: Easing.BezierSpline; easing.bezierCurve: beat.curve }
+    }
+    ParallelAnimation {
+        id: rise
+        Beat { what: "token"; span: 240 }
+        Beat { what: "shut"; wait: 300; span: 40 }
+        Beat { what: "key"; to: 0; wait: 500; span: 140 }
+        Beat { what: "wave"; wait: 460; span: 560 }
+        Beat { what: "t"; wait: 500; span: 460 }
+    }
+    ParallelAnimation {
+        id: hurry               // someone is already typing
+        NumberAnimation { target: skin; properties: "token,shut,wave,t"; to: 1; duration: Theme.dur(140); easing.type: Easing.OutCubic }
+        NumberAnimation { target: skin; property: "key"; to: 0; duration: Theme.dur(80) }
+    }
+    ParallelAnimation {
+        id: fall
+        Beat { what: "out"; span: 120 }
+        Beat { what: "wave"; to: 0; wait: 40; span: 260; curve: Theme.easeIn }
+        Beat { what: "key"; wait: 160; span: 90 }
+        Beat { what: "shut"; to: 0; wait: 340; span: 40 }
+        Beat { what: "token"; to: 0; wait: 450; span: 130 }
+    }
+    Connections {
+        target: skin.auth
+        function onBufferChanged() { if (skin.auth.buffer !== "" && rise.running && !skin.auth.leaving) { rise.stop(); hurry.start() } }
+        function onLeavingChanged() { if (skin.auth.leaving) { rise.stop(); hurry.stop(); skin.token = 1; skin.shut = 1; skin.wave = 1; fall.start() } }
+    }
+    // three brightness steps, as every surface of the theme switches on
+    function step(v) { return Math.max(0, Math.min(1, Math.ceil(v * 3) / 3)) }
+    // block i of n
+    function lit(i, n) { return Math.min(step(t * (n + 2) - i), step(1 - out)) }
+
+    // ── the ring of dots, and the padlock it comes from (main monitor) ──
+    Item {
+        id: ripple
+        anchors.fill: parent
+        visible: skin.primary && skin.wave > 0 && skin.wave < 1
+        opacity: 0.7 * (1 - skin.wave)
+        layer.enabled: visible
+        layer.effect: MultiEffect { maskEnabled: true; maskSource: ring; maskThresholdMin: 0.5 }
+        DotGrid { anchors.fill: parent; pitch: 24; dot: 5; strength: 1 }
+    }
+    Item {
+        id: ring
+        anchors.fill: parent
+        visible: false
+        layer.enabled: ripple.visible
+        Rectangle {
+            anchors.centerIn: parent
+            width: 2 * (90 + skin.wave * Math.hypot(ring.width, ring.height) / 2); height: width; radius: width / 2
+            color: "transparent"
+            border.color: Theme.white; border.width: Math.min(width / 2, 50 + 170 * skin.wave)
+        }
+    }
+    DashCard {
+        id: seal
+        anchors.centerIn: parent
+        width: 184; height: 184; round: true
+        visible: skin.primary && opacity > 0
+        opacity: Math.min(skin.step(skin.token * 2), skin.step(skin.key))
+        LedLock { anchors.centerIn: parent; anchors.verticalCenterOffset: -6; power: skin.token; shut: skin.shut }
+    }
 
     // the clock's font: Doto whenever it is there (the Nothing theme installs it), else the theme's own
     readonly property string dotFamily: Nothing.hasDot ? Nothing.fontDot : "Doto"
@@ -106,7 +183,7 @@ Item {
                 textFormat: Text.PlainText
                 visible: Settings.profileOnLock
                 text: Profile.name + "."
-                color: Theme.grayMid
+                color: Theme.grayLight
                 font.family: Theme.fontSans; font.pixelSize: 60
                 font.weight: Font.Light
                 width: 820; elide: Text.ElideRight

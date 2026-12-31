@@ -21,7 +21,7 @@ shell é exatamente o MONOLITH padrão.
 | Fontes | Space Mono na interface, Space Grotesk nos títulos, Doto nos relógios |
 | Barra e menus | uma moldura preta em volta da tela, com a barra na esquerda na primeira vez (Configurações › Barra muda); sliders, medidores e barras de progresso viram LEDs |
 | Lançador, área de transferência, captura | campos em pílula, um LED aceso na seleção, rótulos em maiúsculas |
-| Tela de bloqueio | um painel sobre o wallpaper desfocado e em cinza, com relógio em Doto e campo de senha em LEDs |
+| Tela de bloqueio | um painel sobre o wallpaper atual, com desfoque leve, relógio em Doto e campo de senha em LEDs; um cadeado de LEDs fecha ao bloquear e abre ao desbloquear |
 | Boot e login | o progresso do boot e a senha como fileiras de LEDs |
 | Cursor e ícones | **MONOLITH Dots** e **MONOLITH Dots Icons**, no Hyprland e nos apps GTK |
 | Terminal | Ghostty com 80 % de opacidade, fastfetch e cava desenhados com LEDs |

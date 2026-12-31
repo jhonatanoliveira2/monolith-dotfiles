@@ -120,7 +120,7 @@ except a connection check when you click *Check* on the network card.
 - **Suspend and hibernate** lock first (`hypr/scripts/sleep.sh`). If the lock does not come up, the computer stays awake
   and a notification says so; only the critical battery action sleeps anyway.
 - **Background**: the default theme blurs a screenshot taken just before locking, deleted at unlock. The Nothing theme
-  uses the wallpaper and captures nothing.
+  shows the current wallpaper with a light blur and captures nothing.
 - **What it shows**: in the default theme, a glass panel on the main monitor with the weather, CPU, RAM, temperature,
   disk and network, the password, the notifications and what is playing; the other monitors show the time and the date.
   Settings > Profile hides the picture and name, the music or the notifications; Settings > System chooses between the MONOLITH lock screen

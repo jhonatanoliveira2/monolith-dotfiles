@@ -4,6 +4,7 @@ import "../../core"
 import "../../services"
 import "../../components"
 import "../../settings"
+import "../../dash"
 
 // Performance tab: CPU / GPU / RAM with their top 3 apps, network, the shell's own usage and storage.
 // Totals come from Stats, the rest from Perf; both sample only while this tab exists.
@@ -17,25 +18,6 @@ Column {
     function pct(v) { return v >= 10 ? Math.round(v) + "%" : v.toFixed(1) + "%" }
     function rate(b) { return Perf.bytes(b) + "/s" }
 
-    // history as bars that grow from the bottom (Nothing theme)
-    component Spark: Row {
-        id: sp
-        property var values: []
-        property real max: 100
-        spacing: 1
-        Repeater {
-            model: sp.values
-            delegate: Rectangle {
-                required property var modelData
-                anchors.bottom: parent.bottom
-                width: Math.max(1, (sp.width - (Perf.historyLength - 1)) / Perf.historyLength)
-                height: Math.max(1, sp.height * Math.min(1, modelData / Math.max(1, sp.max)))
-                radius: 1
-                color: Theme.accent
-                opacity: 0.3 + 0.7 * Math.min(1, modelData / Math.max(1, sp.max))
-            }
-        }
-    }
     // top 3 list: name, value and a bar relative to the first
     component Top: Column {
         id: tl
@@ -69,7 +51,7 @@ Column {
         }
         // nothing to list: "…" until the first sample (some app always uses memory), then a sentence
         Txt {
-            readonly property bool waiting: Theme.nothing || Perf.topMem.length === 0
+            readonly property bool waiting: Perf.topMem.length === 0
             visible: tl.items.length === 0
             text: waiting ? "…" : Labels.pick(["Nenhum app em uso agora", "No app using it now"])
             color: Theme.grayMid; font.pixelSize: waiting ? Theme.fontSize : Theme.small; font.bold: waiting
@@ -92,17 +74,9 @@ Column {
         Txt { id: head; x: 12; y: 10; text: u.icon + "  " + u.label; color: Theme.white }
         Txt {
             readonly property bool hot: u.degrees >= 80
-            visible: !Theme.nothing
             anchors { right: parent.right; rightMargin: 12; baseline: head.baseline }
             text: u.temp || u.note
             color: hot ? Theme.white : Theme.grayMid; font.pixelSize: Theme.small; font.bold: hot
-        }
-        Rectangle {
-            visible: Theme.nothing && u.temp !== ""
-            anchors { right: parent.right; rightMargin: 10; top: parent.top; topMargin: 8 }
-            width: tempTxt.implicitWidth + 14; height: 20; radius: 10
-            color: Qt.alpha(Theme.accent, 0.15); border.width: 1; border.color: Qt.alpha(Theme.accent, 0.4)
-            Txt { id: tempTxt; anchors.centerIn: parent; text: Theme.g(0xf2c9) + " " + u.temp; color: Theme.white; font.pixelSize: Theme.small }
         }
         Ring {
             id: ring
@@ -112,22 +86,28 @@ Column {
             Txt { anchors.centerIn: parent; text: Math.round(u.value) + "%"; font.pixelSize: 15; color: Theme.white }
         }
         Column {
-            anchors { left: ring.right; leftMargin: 12; right: parent.right; rightMargin: Theme.nothing ? 10 : 12; top: ring.top; topMargin: Theme.nothing ? 2 : 8 }
-            spacing: Theme.nothing ? 3 : 6
+            anchors { left: ring.right; leftMargin: 12; right: parent.right; rightMargin: 12; top: ring.top; topMargin: 8 }
+            spacing: 6
             Repeater {
                 model: u.lines
                 delegate: Txt { required property var modelData; width: parent.width; text: modelData; color: Theme.grayMid; font.pixelSize: Theme.small; font.bold: false }
             }
-            Spark { visible: Theme.nothing; width: parent.width; height: 26; values: Theme.nothing ? u.history : [] }
-            // the history as a line over a soft area, drawn again only when a sample arrives. (Not an inline component:
+            // the history, on a scale that follows its peak. Nothing: columns of LEDs, the newest samples that fit
+            History {
+                visible: Theme.nothing
+                width: parent.width; height: 38
+                dot: 4; gap: 2; slots: Math.max(1, Math.floor((width + gap) / (dot + gap)))
+                values: Theme.nothing ? u.history : []; max: tr.scaleMax
+            }
+            // default: a line over a soft area, drawn again only when a sample arrives. (Not an inline component:
             // Qt does not find one that is new to a file when the shell reloads in the same process.)
             Item {
                 id: tr
-                readonly property var values: Theme.nothing ? [] : u.history
+                readonly property var values: u.history
                 visible: !Theme.nothing
                 width: parent.width; height: 38
                 readonly property real scaleMax: Math.max.apply(null, [25].concat(values))      // a quiet history stays low
-                readonly property var points: values.map((v, i) => Qt.point(i * width / (Stats.historyLength - 1), (height - 1) - (height - 2) * Math.max(0, v) / scaleMax))
+                readonly property var points: Theme.nothing ? [] : values.map((v, i) => Qt.point(i * width / (Stats.historyLength - 1), (height - 1) - (height - 2) * Math.max(0, v) / scaleMax))
                 readonly property point last: points.length ? points[points.length - 1] : Qt.point(0, 0)
                 Rectangle { anchors.bottom: parent.bottom; width: parent.width; height: 1; color: Theme.line }
                 Shape {
@@ -158,8 +138,8 @@ Column {
         Top { x: 12; y: 152; width: parent.width - 24; items: u.apps; fmt: u.fmt }
     }
 
-    // apps whose share would read "0.0%" are left out (Nothing: all three are listed)
-    function busy(apps) { return Theme.nothing ? apps : apps.filter(a => pct(a.v) !== "0.0%") }
+    // apps whose share would read "0.0%" are left out
+    function busy(apps) { return apps.filter(a => pct(a.v) !== "0.0%") }
     readonly property string ramFree: (Number(Stats.ramTotal) - Number(Stats.ramUsed)).toFixed(1) + " GB"
 
     Row {
@@ -185,7 +165,7 @@ Column {
             icon: Theme.g(0xf035b); label: Labels.pick(["Memória", "Memory"])
             value: Stats.ramPct
             note: tab.ramFree + Labels.pick([" livre", " free"])
-            lines: [Stats.ramUsed + " / " + Stats.ramTotal + " GB"].concat(Theme.nothing ? [Labels.pick(["Livre ", "Available "]) + tab.ramFree] : [])
+            lines: [Stats.ramUsed + " / " + Stats.ramTotal + " GB"]
             history: Stats.ramHistory
             apps: Perf.topMem; fmt: v => Perf.bytes(v)
         }
@@ -202,7 +182,6 @@ Column {
             readonly property real peak: Math.max(1024, highest)      // the graph's scale, never below 1 KB/s
             Txt { id: netHead; x: 12; y: 10; text: Theme.g(0xf0ac) + "  Internet"; color: Theme.white }
             Txt {
-                visible: !Theme.nothing
                 anchors { right: parent.right; rightMargin: 12; baseline: netHead.baseline }
                 text: Labels.pick(["pico ", "peak "]) + tab.rate(net.highest)
                 color: Theme.grayMid; font.pixelSize: Theme.small; font.bold: false
@@ -222,7 +201,7 @@ Column {
             // download grows up from the middle line, upload down from it
             Item {
                 id: graph
-                anchors { left: parent.left; leftMargin: 176; right: parent.right; rightMargin: 12; top: parent.top; topMargin: Theme.nothing ? 14 : 36; bottom: parent.bottom; bottomMargin: 14 }
+                anchors { left: parent.left; leftMargin: 176; right: parent.right; rightMargin: 12; top: parent.top; topMargin: 36; bottom: parent.bottom; bottomMargin: 14 }
                 Rectangle { anchors.verticalCenter: parent.verticalCenter; width: parent.width; height: 1; color: Theme.line }
                 Row {
                     width: parent.width; height: parent.height / 2 - 1
@@ -252,7 +231,6 @@ Column {
                         }
                     }
                 }
-                Txt { visible: Theme.nothing; anchors { right: parent.right; top: parent.top } text: tab.rate(net.peak); color: Theme.grayMid; font.pixelSize: 9; font.bold: false }
             }
         }
         // ── the shell itself ──
@@ -279,7 +257,7 @@ Column {
                         }
                         Rectangle {
                             width: parent.width; height: 4; radius: 2; color: Theme.grayDark
-                            Rectangle { width: Theme.nothing || modelData.f > 0 ? Math.max(4, parent.width * Math.min(1, modelData.f)) : 0; height: parent.height; radius: 2; color: Theme.accent
+                            Rectangle { width: modelData.f > 0 ? Math.max(4, parent.width * Math.min(1, modelData.f)) : 0; height: parent.height; radius: 2; color: Theme.accent
                                         Behavior on width { NumberAnimation { duration: Theme.dur(400) } } }
                         }
                     }
@@ -304,12 +282,10 @@ Column {
                     required property var modelData
                     width: disks.width; spacing: 5
                     Row {
-                        visible: !Theme.nothing
                         spacing: 10
                         Txt { text: modelData.model || modelData.name; color: Theme.foreground; font.pixelSize: Theme.small }
                         Txt { text: (modelData.model ? modelData.name + "  ·  " : "") + Perf.bytes(modelData.size); color: Theme.grayMid; font.pixelSize: Theme.small; font.bold: false }
                     }
-                    Txt { visible: Theme.nothing; text: modelData.name + (modelData.model ? "  ·  " + modelData.model : "") + "  ·  " + Perf.bytes(modelData.size); color: Theme.foreground; font.pixelSize: Theme.small }
                     Repeater {
                         model: modelData.parts
                         delegate: Item {
@@ -317,14 +293,13 @@ Column {
                             required property var modelData
                             readonly property real f: modelData.size > 0 ? modelData.used / modelData.size : 0
                             width: disks.width; height: 18
-                            Txt { id: mount; visible: !Theme.nothing; width: Math.min(implicitWidth, 164 - fs.implicitWidth - 8); anchors.verticalCenter: parent.verticalCenter
+                            Txt { id: mount; width: Math.min(implicitWidth, 164 - fs.implicitWidth - 8); anchors.verticalCenter: parent.verticalCenter
                                   text: modelData.mount; color: Theme.foreground; font.pixelSize: Theme.small; font.bold: false }
-                            Txt { id: fs; visible: !Theme.nothing; x: mount.width + 8; anchors.verticalCenter: parent.verticalCenter
+                            Txt { id: fs; x: mount.width + 8; anchors.verticalCenter: parent.verticalCenter
                                   text: modelData.fs; color: Theme.grayMid; font.pixelSize: Theme.small; font.bold: false }
-                            Txt { visible: Theme.nothing; width: 150; anchors.verticalCenter: parent.verticalCenter; text: modelData.mount + "  " + modelData.fs; color: Theme.grayMid; font.pixelSize: Theme.small; font.bold: false }
                             Rectangle {
-                                x: Theme.nothing ? 156 : 176; anchors.verticalCenter: parent.verticalCenter
-                                width: parent.width - x - (Theme.nothing ? info.width + 10 : usedCol.width + freeCol.width + 12); height: 6; radius: 3
+                                x: 176; anchors.verticalCenter: parent.verticalCenter
+                                width: parent.width - x - usedCol.width - freeCol.width - 12; height: 6; radius: 3
                                 color: Theme.nothing ? "transparent" : Theme.grayDark
                                 DotMeter { visible: Theme.nothing; anchors.fill: parent; dot: 5; value: part.f
                                            litColor: part.f >= 0.9 ? Theme.white : Theme.grayLight }
@@ -338,19 +313,12 @@ Column {
                                     }
                                 }
                             }
-                            Txt { id: usedCol; visible: !Theme.nothing; width: 116; anchors { right: freeCol.left; verticalCenter: parent.verticalCenter }
+                            Txt { id: usedCol; width: 116; anchors { right: freeCol.left; verticalCenter: parent.verticalCenter }
                                   horizontalAlignment: Text.AlignRight; text: Perf.bytes(modelData.used) + " / " + Perf.bytes(modelData.size)
                                   color: Theme.foreground; font.pixelSize: Theme.small; font.bold: false }
-                            Txt { id: freeCol; visible: !Theme.nothing; width: 100; anchors { right: parent.right; verticalCenter: parent.verticalCenter }
+                            Txt { id: freeCol; width: 100; anchors { right: parent.right; verticalCenter: parent.verticalCenter }
                                   horizontalAlignment: Text.AlignRight; text: Perf.bytes(modelData.avail) + Labels.pick([" livre", " free"])
                                   color: Theme.grayMid; font.pixelSize: Theme.small; font.bold: false }
-                            Txt {
-                                id: info
-                                visible: Theme.nothing
-                                anchors { right: parent.right; verticalCenter: parent.verticalCenter }
-                                text: Perf.bytes(modelData.used) + " / " + Perf.bytes(modelData.size) + "  ·  " + Perf.bytes(modelData.avail) + Labels.pick([" livre", " free"])
-                                color: Theme.foreground; font.pixelSize: Theme.small; font.bold: false
-                            }
                         }
                     }
                 }

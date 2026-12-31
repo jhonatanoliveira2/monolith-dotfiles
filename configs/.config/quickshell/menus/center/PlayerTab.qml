@@ -93,76 +93,6 @@ Column {
             Repeater { model: ["next", "repeat"]; delegate: side }
         }
     }
-    // the same controls in the Nothing theme
-    Component {
-        id: ledControls
-        Row {
-            spacing: 10
-            Btn { compact: true; visible: Media.canShuffle; icon: Theme.glyph.shuffle; active: Media.shuffle; onActivated: Media.setShuffle(!Media.shuffle) }
-            Btn { compact: true; icon: Theme.glyph.prev; onActivated: Media.previous() }
-            // play / pause: a lit disc inside a thin ring that shows the track progress
-            Item {
-                id: play
-                width: 60; height: 60
-                anchors.verticalCenter: parent.verticalCenter
-                scale: playHov.pressed ? 0.92 : playHov.containsMouse ? 1.06 : 1
-                Behavior on scale { NumberAnimation { duration: Theme.dur(220); easing.type: Easing.OutBack } }
-                // halo while playing (static: no looping animation)
-                Rectangle {
-                    anchors.centerIn: parent
-                    width: 58; height: 58; radius: 29
-                    color: Qt.alpha(Theme.accent, Media.playing ? 0.16 : 0)
-                    Behavior on color { ColorAnimation { duration: Theme.dur(400) } }
-                }
-                Ring {
-                    anchors.fill: parent
-                    thickness: 2.5
-                    value: Media.progress
-                    color: Theme.accent
-                    trackColor: Qt.alpha(Theme.white, 0.08)
-                }
-                // depth: a soft shadow under the disc
-                Rectangle { x: 9; y: 11; width: 42; height: 42; radius: 21; color: "#000000"; opacity: 0.28 }
-                Rectangle {
-                    id: disc
-                    anchors.centerIn: parent
-                    width: 44; height: 44; radius: 22
-                    gradient: Gradient {
-                        GradientStop { position: 0; color: Qt.lighter(Theme.accent, playHov.containsMouse ? 1.35 : 1.22) }
-                        GradientStop { position: 1; color: Theme.accent }
-                    }
-                    // sheen on the upper half
-                    Rectangle {
-                        x: 4; y: 2; width: parent.width - 8; height: parent.height * 0.5; radius: height / 2
-                        gradient: Gradient {
-                            GradientStop { position: 0; color: Qt.alpha(Theme.white, 0.28) }
-                            GradientStop { position: 1; color: Qt.alpha(Theme.white, 0) }
-                        }
-                    }
-                    // the two glyphs cross-fade with a small turn
-                    Txt {
-                        anchors.centerIn: parent; anchors.horizontalCenterOffset: 2
-                        text: Theme.glyph.play; color: Theme.onAccent; font.pixelSize: 17
-                        opacity: Media.playing ? 0 : 1; scale: Media.playing ? 0.5 : 1; rotation: Media.playing ? -90 : 0
-                        Behavior on opacity { NumberAnimation { duration: Theme.dur(200) } }
-                        Behavior on scale { NumberAnimation { duration: Theme.dur(260); easing.type: Easing.OutBack } }
-                        Behavior on rotation { NumberAnimation { duration: Theme.dur(260); easing.type: Easing.OutCubic } }
-                    }
-                    Txt {
-                        anchors.centerIn: parent
-                        text: Theme.glyph.pause; color: Theme.onAccent; font.pixelSize: 17
-                        opacity: Media.playing ? 1 : 0; scale: Media.playing ? 1 : 0.5; rotation: Media.playing ? 0 : 90
-                        Behavior on opacity { NumberAnimation { duration: Theme.dur(200) } }
-                        Behavior on scale { NumberAnimation { duration: Theme.dur(260); easing.type: Easing.OutBack } }
-                        Behavior on rotation { NumberAnimation { duration: Theme.dur(260); easing.type: Easing.OutCubic } }
-                    }
-                }
-                MouseArea { id: playHov; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: Media.toggle() }
-            }
-            Btn { compact: true; icon: Theme.glyph.next; onActivated: Media.next() }
-            Btn { compact: true; visible: Media.canLoop; icon: Media.loop === "track" ? Theme.glyph.repeatOne : Theme.glyph.repeat; active: Media.loop !== "none"; onActivated: Media.cycleLoop() }
-        }
-    }
 
     Card {
         visible: Media.player === null
@@ -193,24 +123,24 @@ Column {
                 // breathes a little while playing
                 scale: Media.playing ? 1 : 0.94
                 Behavior on scale { NumberAnimation { duration: Theme.dur(420); easing.type: Easing.OutBack } }
-                readonly property int corner: Theme.nothing ? 0 : 8
+                readonly property int corner: 8
                 // rounded: art and crossfade are drawn together and masked. The art is 1 px larger all around, which
                 // cuts off its own square frame; the rounded one below takes its place
                 Item {
                     anchors.fill: parent
-                    layer.enabled: cover.corner > 0
+                    layer.enabled: true
                     layer.smooth: true
                     layer.effect: MultiEffect { maskEnabled: true; maskSource: coverMask; maskThresholdMin: 0.5; maskSpreadAtMin: 1.0 }
-                    CoverArt { anchors.fill: parent; anchors.margins: cover.corner > 0 ? -1 : 0; size: 472; source: Media.art }
+                    CoverArt { anchors.fill: parent; anchors.margins: -1; size: 472; source: Media.art }
                 }
                 Item {
                     id: coverMask
                     anchors.fill: parent
                     visible: false
-                    layer.enabled: cover.corner > 0
+                    layer.enabled: true
                     Rectangle { anchors.fill: parent; radius: cover.corner }
                 }
-                Rectangle { visible: cover.corner > 0; anchors.fill: parent; radius: cover.corner; color: "transparent"; border.width: 1; border.color: Theme.line }
+                Rectangle { anchors.fill: parent; radius: cover.corner; color: "transparent"; border.width: 1; border.color: Theme.line }
             }
             Column {
                 anchors { top: cover.bottom; topMargin: 16; left: parent.left; right: parent.right; leftMargin: 18; rightMargin: 18 }
@@ -262,7 +192,7 @@ Column {
                     Txt { anchors.right: parent.right; text: Media.length > 0 ? Media.fmt(Media.length) : "--:--"; color: Theme.grayMid; font.pixelSize: Theme.small; font.bold: false }
                 }
                 Item { width: 1; height: 4 }
-                Loader { anchors.horizontalCenter: parent.horizontalCenter; sourceComponent: Theme.nothing ? ledControls : controls }
+                Loader { anchors.horizontalCenter: parent.horizontalCenter; sourceComponent: controls }
             }
             // extra details: player, genre, year, track number
             Flow {

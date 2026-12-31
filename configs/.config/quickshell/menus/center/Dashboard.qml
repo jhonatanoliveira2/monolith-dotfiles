@@ -84,28 +84,28 @@ Column {
             readonly property int first: new Date(year, month, 1).getDay()           // weekday of the 1st (0 = Sunday)
             readonly property int days: new Date(year, month + 1, 0).getDate()
             readonly property int prevDays: new Date(year, month, 0).getDate()
-            // a sixth week made only of next month's days is left out and the others share its height (Nothing: always six)
-            readonly property int weeks: Theme.nothing || first + days > 35 ? 6 : 5
+            // a sixth week made only of next month's days is left out and the others share its height
+            readonly property int weeks: first + days > 35 ? 6 : 5
             Item {
                 id: calHead
                 x: 12; y: 8; width: parent.width - 24; height: 26
                 Txt {
                     anchors.verticalCenter: parent.verticalCenter
                     text: { const s = dash.loc.standaloneMonthName(cal.month, Locale.LongFormat); const t = s.charAt(0).toUpperCase() + s.slice(1) + "  " + cal.year; return Theme.nothing ? t.toUpperCase() : t }
-                    color: Theme.white; font.letterSpacing: Theme.nothing ? 1.5 : 0
+                    color: Theme.white; font.letterSpacing: Theme.nothing ? 1 : 0
                 }
                 Row {
                     anchors { right: parent.right; verticalCenter: parent.verticalCenter }
                     spacing: 2
                     Repeater {
-                        model: [{ g: 0xf053, d: -1 }, { g: 0xf111, d: 0 }, { g: 0xf054, d: 1 }]
+                        model: [{ g: 0xf053, d: -1 }, { g: 0, d: 0 }, { g: 0xf054, d: 1 }]
                         delegate: Rectangle {
                             required property var modelData
-                            readonly property bool word: modelData.d === 0 && !Theme.nothing      // "Today" (Nothing: a dot)
+                            readonly property bool word: modelData.d === 0      // "Today"
                             width: word ? navTxt.implicitWidth + 12 : 22; height: 22; radius: 11
                             color: navHov.hovered ? Theme.hover : "transparent"
                             Txt { id: navTxt; anchors.centerIn: parent; text: parent.word ? Labels.pick(["Hoje", "Today"]) : Theme.g(modelData.g)
-                                  font.pixelSize: modelData.d === 0 && !parent.word ? 6 : 10; color: Theme.grayMid }
+                                  font.pixelSize: 10; color: Theme.grayMid }
                             HoverHandler { id: navHov }
                             TapHandler { onTapped: { if (modelData.d === 0) { cal.month = dash.now.getMonth(); cal.year = dash.now.getFullYear() } else cal.shift(modelData.d) } }
                         }
@@ -181,7 +181,7 @@ Column {
                     spacing: 1
                     Row {
                         spacing: 8
-                        Txt { text: Weather.ok ? Weather.temp + "°" : "—"; font.pixelSize: 26; color: Theme.white; font.family: Theme.fontDot }
+                        Txt { text: Weather.ok ? Weather.temp + "°" : "—"; font.pixelSize: 26; color: Theme.white; font.family: Theme.fontDot; font.weight: Theme.nothing ? Font.Black : Font.Bold }
                         Txt { anchors.bottom: parent.bottom; anchors.bottomMargin: 5; visible: Weather.ok; text: Weather.tmax + "° / " + Weather.tmin + "°"; color: Theme.grayMid; font.pixelSize: Theme.small; font.bold: false }
                     }
                     Txt { width: parent.width; text: Weather.ok ? Weather.desc : Weather.loading ? Labels.pick(["Carregando…", "Loading…"]) : Labels.pick(["Clima indisponível", "Weather unavailable"]); color: Theme.foreground; font.bold: false }
@@ -198,7 +198,7 @@ Column {
             width: 96; height: dash.rowH
             Row {
                 anchors.centerIn: parent
-                spacing: Theme.nothing ? 10 : 2
+                spacing: 2
                 Repeater {
                     model: [
                         { k: "CPU", v: Math.max(0, Stats.cpu) },
@@ -207,9 +207,9 @@ Column {
                     ]
                     delegate: Column {
                         required property var modelData
-                        width: Theme.nothing ? implicitWidth : 26      // fits "100%", so the columns stay still
+                        width: 26      // fits "100%", so the columns stay still
                         spacing: 6
-                        Txt { anchors.horizontalCenter: parent.horizontalCenter; text: Math.round(modelData.v) + (Theme.nothing ? "" : "%"); color: Theme.white; font.pixelSize: 10 }
+                        Txt { anchors.horizontalCenter: parent.horizontalCenter; text: Math.round(modelData.v) + "%"; color: Theme.white; font.pixelSize: 10 }
                         DotMeter {
                             visible: Theme.nothing
                             anchors.horizontalCenter: parent.horizontalCenter
